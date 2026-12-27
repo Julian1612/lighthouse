@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      4.6
+// @version      4.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -328,6 +328,13 @@
   .sog-ui.sog-bar button[aria-label="Einstellungen"]{display:flex;align-items:center;justify-content:center;min-width:56px;padding:0}
   .sog-mark .sog-save{color:inherit!important}.sog-mark .sog-save svg{width:25px;height:25px}
   .sog-gear{display:block;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+  .sog-strip{flex:1 1 100%;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:4px}
+  .sog-strip > button,.sog-mark{flex:none}.sog-mark{display:flex;align-items:center}
+  .sog-bar span.sog-clock{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sog-share svg{stroke-linecap:round}
+  .sog-ui.sog-bar[data-open="1"] .sog-strip{gap:2px}
+  .sog-ui.sog-bar[data-open="1"] button.sog-home{min-width:0;padding:0 7px}
+  .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
   html[data-sog-typing] .sog-bar{display:none!important}
   .sog-bar::after{content:'';position:absolute;top:100%;left:0;right:0;height:160px;background:inherit}
   .sog-ui input[type="search"]::-webkit-search-decoration,.sog-ui input[type="search"]::-webkit-search-results-button{display:none}
@@ -620,6 +627,7 @@
     const m = Math.round(s / 60);
     return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)} Std. ${m % 60} Min.`;
   };
+  const shortMins = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Std.`; };
 
   function addTime(kind, sec) {
     const days = load('days', {});
@@ -1597,6 +1605,27 @@
     b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); flip(paint); });
     return b;
   }
+  // Teilen: das gewohnte iPhone-Symbol, ruft navigator.share direkt im Tipp auf, sonst Link kopieren
+  function shareButton(title, url) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    const box = document.createElementNS(ns, 'path');
+    box.setAttribute('d', 'M8.500 9.500H7.300A2.300 2.300 0 0 0 5 11.800v6.900A2.300 2.300 0 0 0 7.300 21h9.400A2.300 2.300 0 0 0 19 18.700v-6.900a2.300 2.300 0 0 0-2.300-2.300h-1.200');
+    const arrow = document.createElementNS(ns, 'path');
+    arrow.setAttribute('d', 'M12 14.500V2.800M8.300 6.400 12 2.700l3.700 3.700');
+    s.append(box, arrow);
+    const b = el('button', { type: 'button', className: 'sog-save sog-share', 'aria-label': 'Teilen' }, s);
+    const copied = () => { b.setAttribute('aria-label', 'Link kopiert'); box.setAttribute('d', 'M5.500 12.500 10 17l8.500-9'); arrow.setAttribute('d', ''); setTimeout(() => { b.setAttribute('aria-label', 'Teilen'); box.setAttribute('d', 'M8.500 9.500H7.300A2.300 2.300 0 0 0 5 11.800v6.900A2.300 2.300 0 0 0 7.300 21h9.400A2.300 2.300 0 0 0 19 18.700v-6.900a2.300 2.300 0 0 0-2.300-2.300h-1.200'); arrow.setAttribute('d', 'M12 14.500V2.800M8.300 6.400 12 2.700l3.700 3.700'); }, 1600); };
+    const copy = () => navigator.clipboard?.writeText(url).then(copied, () => {});
+    b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof navigator.share !== 'function') { copy(); return; }
+      navigator.share({ title, url }).catch((err) => { if (err?.name !== 'AbortError') copy(); });
+    });
+    return b;
+  }
   const askVerdict = (v) => el('div', { className: 'sog-ask' }, el('p', {}, 'War das interessant?'), thumbs(v, true));
   function tasteView() {
     const m = learn();
@@ -2049,7 +2078,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.6';
+  const VERSION = '4.7';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2405,12 +2434,12 @@
   let goal = null;
   function mountUi() {
     if (!bar) {
-      clock = el('span');
+      clock = el('span', { className: 'sog-clock' });
       mark = el('span', { className: 'sog-mark' });
       goal = el('div', { className: 'sog-goal' });
       bar = el('nav', { className: 'sog-ui sog-bar', 'aria-label': 'Bibliothek' }, goal,
-        el('button', { type: 'button', onclick: goHome }, 'Eingang'), clock, mark,
-        el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear()));
+        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', onclick: goHome }, 'Eingang'), clock, mark,
+          el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
     }
     if (!bar.isConnected) document.documentElement.append(bar);
     updateBar();
@@ -2420,14 +2449,15 @@
     const set = (n, text) => { if (n.textContent !== text) n.textContent = text; };
     const t = today();
     const kind = isWatch() ? kindOf(currentVideo()) || category() : null;
-    set(clock, soon(isWatch()) ? 'Gleich Atempause' : (kind ? LABEL[kind] + ', heute ' : 'Heute ') + mins(t.watch + t.browse));
+    if (bar.dataset.open !== (isWatch() ? '1' : '')) bar.dataset.open = isWatch() ? '1' : '';
+    set(clock, isWatch() ? (soon(true) ? 'Atempause' : shortMins(t.watch + t.browse)) : soon(false) ? 'Gleich Atempause' : (kind ? LABEL[kind] + ', heute ' : 'Heute ') + mins(t.watch + t.browse));
     const q = pageName() === 'search' ? new URLSearchParams(location.search).get('search_query') : isWatch() ? currentVideo().q : '';
     set(goal, q ? `Deine Frage: ${q}` : '');
     goal.style.display = q ? '' : 'none';
     if (mark.hidden === isWatch()) mark.hidden = !isWatch();
     mark.style.display = isWatch() ? '' : 'none';
     const shown = isWatch() ? watchId() + onList(watchId()) : '';
-    if (mark.dataset.for !== shown) { mark.dataset.for = shown; mark.replaceChildren(...(shown ? [saveButton({ id: watchId() }, () => toggleList(currentVideo()))] : [])); }
+    if (mark.dataset.for !== shown) { mark.dataset.for = shown; mark.replaceChildren(...(shown ? [shareButton(currentVideo().title || document.title, 'https://youtu.be/' + watchId()), saveButton({ id: watchId() }, () => toggleList(currentVideo()))] : [])); }
   }
 
   // ───────────── Seitenwechsel ─────────────
