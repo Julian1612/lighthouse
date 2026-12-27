@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      4.4
+// @version      4.5
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -491,7 +491,7 @@
   .sog-news .sog-x,.sog-news[data-place="main"] .sog-x,.sog-news[data-place="col"] .sog-x{font-family:var(--read);font-size:18px;line-height:1.460;letter-spacing:-.004em;margin-top:9px}
   .sog-foot{gap:0;margin-top:6px}
   .sog-foot span:first-child{flex:1 1 auto;font-size:15px}
-  .sog-foot .sog-save{margin-right:-13px}
+  .sog-foot .sog-save{margin-right:-13px}.sog-foot .sog-share{margin-right:-6px}
   .sog-ui .sog-thumbs button{width:42px}
   .sog-news[data-place="lead"]{padding:0 0 18px;border:0}
   .sog-news[data-place="lead"] .sog-t{font-size:clamp(37px,10.600vw,62px);line-height:1.040;letter-spacing:-.034em}
@@ -1525,7 +1525,7 @@
     a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(v); });
     const state = el('span', {}, SAID[rated(v.id)] || (read ? '✓ Gelesen' : what(v)));
     const card = el('article', { className: 'sog-news', 'data-mood': String(rated(v.id)), 'data-place': place, 'data-kind': kindOf(v) || '', 'data-read': String(read), 'data-long': String(v.title.length > 60) }, a,
-      el('div', { className: 'sog-foot' }, state, thumbs(v, false, (r) => { card.dataset.mood = String(r); state.textContent = SAID[r] || (read ? '✓ Gelesen' : what(v)); }), saveButton(v, (paint) => toggleList(v, paint))));
+      el('div', { className: 'sog-foot' }, state, thumbs(v, false, (r) => { card.dataset.mood = String(r); state.textContent = SAID[r] || (read ? '✓ Gelesen' : what(v)); }), shareButton(v.title, 'https://www.reddit.com' + postUrl(v)), saveButton(v, (paint) => toggleList(v, paint))));
     return card;
   }
   function paperView() {
@@ -1965,7 +1965,7 @@
       if (weeks >= 3) card.querySelector('.sog-m').append(`, liegt seit ${weeks} Wochen hier`);
       const paint = () => { card.dataset.gone = String(!onList(v.id)); };
       paint();
-      card.querySelector('.sog-save').replaceWith(saveButton(v, (p) => toggleList(v, () => { p(); paint(); count.replaceChildren(...places(list().length)); })));
+      card.querySelector('.sog-save:not(.sog-share)').replaceWith(saveButton(v, (p) => toggleList(v, () => { p(); paint(); count.replaceChildren(...places(list().length)); })));
       return card;
     });
     return [el('h1', {}, 'Deine Merkliste'), count, ...(cards.length ? [...cards, el('p', { className: 'sog-count sog-last' }, 'Was du fertig gelesen hast, verschwindet von selbst.')]
@@ -1973,7 +1973,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.4';
+  const VERSION = '4.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

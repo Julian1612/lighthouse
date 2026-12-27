@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      4.7
+// @version      4.8
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -471,6 +471,7 @@
   .sog-ui .sog-save .sog-vh{position:absolute;inset:0;opacity:0;overflow:hidden;font-size:9px;line-height:46px;white-space:nowrap}
   .sog-show .sog-foot > :first-child:not(.sog-save){margin-right:auto}
   .sog-show .sog-foot .sog-save{margin-right:-12px}.sog-show .sog-foot{gap:0}
+  .sog-show .sog-foot .sog-share{margin-right:auto}
 
   /* Der Hauptfilm als Plakat */
   .sog-show[data-place="film"]{border:0;padding:16px 0 0}
@@ -1952,7 +1953,7 @@
     a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(v); });
     const on = onList(v.id);
     const card = el('div', { className: 'sog-show', 'data-mood': String(rated(v.id)), 'data-place': place, 'data-done': String(done) }, a, ...(place === 'film' && (done || filmEntry(v.id)?.opened) ? [rateRow(v.id, 'Wie war der Hauptfilm?')] : []),
-      el('div', { className: 'sog-foot' }, ...(done ? [el('span', {}, '✓ Gesehen')] : [saveButton(v, () => toggleList(v))]), ...(place === 'film' ? [] : [thumbs(v, false, (r) => { card.dataset.mood = String(r); })])),
+      el('div', { className: 'sog-foot' }, ...(done ? [el('span', {}, '✓ Gesehen')] : [saveButton(v, () => toggleList(v))]), shareButton(v.title, 'https://youtu.be/' + v.id), ...(place === 'film' ? [] : [thumbs(v, false, (r) => { card.dataset.mood = String(r); })])),
       ...(place === 'film' ? [el('button', { type: 'button', className: 'sog-link', onclick: filmBook }, 'Filmbuch ansehen')] : []));
     return card;
   }
@@ -2078,7 +2079,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.7';
+  const VERSION = '4.8';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
