@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.4
+// @version      5.5
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -2161,7 +2161,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.4';
+  const VERSION = '5.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2192,27 +2192,35 @@
 
   // ───────────── Stammsender: ein Lieblingskanal ganz oben, große Bilder, festes Zeitkonto ─────────────
   // Gedacht für Menschen, die einfach ihren Kanal schauen wollen (zum Beispiel Opa). Einschalten unter dem Zahnrad.
-  const STAMM0 = { on: false, handle: '@autodoktoren', id: '', idFor: '', limit: 120 };
-  const stamm = () => ({ ...STAMM0, ...load('stamm', {}) });
-  const setStamm = (x) => save('stamm', { ...load('stamm', {}), ...x });
+  // Alles einstellbar: welche Sender (der erste ist der Hauptsender), wie lange am Tag, ob ältere Folgen erscheinen
+  const STAMM0 = { on: false, channels: [], limit: 120, older: true, ids: {} };
+  const stamm = () => {
+    const x = { ...STAMM0, ...load('stamm', {}) };
+    if (!Array.isArray(x.channels)) x.channels = [];
+    if (x.handle && !x.channels.length) x.channels = [x.handle]; // frühere Fassung: ein Sender
+    return x;
+  };
+  const setStamm = (x) => save('stamm', { ...stamm(), ...x });
   const stammLeft = () => { const s = stamm(); const t = today(); return s.limit ? Math.max(0, s.limit * 60 - t.watch - t.browse) : Infinity; };
-  let stammFeed = null;
+  const chKey = (h) => h.trim().toLowerCase();
+  let stammFeeds = null; // { [kanal]: { name, items } | { error } }
   let stammLoading = false;
-  async function stammLoad() {
+  async function feedOf(handle) {
+    const cache = load('stammFeed', {}) || {};
+    const c = cache[chKey(handle)];
+    if (c && Date.now() - c.at < 3600e3) return c;
     const s = stamm();
-    const cached = load('stammFeed', null);
-    if (cached && cached.handle === s.handle && Date.now() - cached.at < 3600e3) return cached;
-    let id = s.idFor === s.handle ? s.id : '';
+    let id = s.ids?.[chKey(handle)] || '';
     if (!id) {
-      const h = s.handle.trim();
+      const h = handle.trim();
       id = /(UC[\w-]{22})/.exec(h)?.[1] || '';
       if (!id) {
-        const path = /^https?:/.test(h) ? new URL(h).pathname : '/' + (h.startsWith('@') ? h : '@' + h);
+        const path = /^https?:/.test(h) ? new URL(h).pathname : h.startsWith('/') ? h : '/' + (h.startsWith('@') ? h : '@' + h);
         const html = await viaTool('https://www.youtube.com' + path);
         id = /"externalId":"(UC[\w-]{22})"/.exec(html)?.[1] || /channel_id=(UC[\w-]{22})/.exec(html)?.[1] || '';
       }
       if (!id) throw new Error('Kanal nicht gefunden');
-      setStamm({ id, idFor: s.handle });
+      setStamm({ ids: { ...stamm().ids, [chKey(handle)]: id } });
     }
     // YouTube erlaubt hier keinen DOMParser (Trusted Types), darum per Muster gelesen
     const xml = await viaTool('https://www.youtube.com/feeds/videos.xml?channel_id=' + id);
@@ -2223,9 +2231,14 @@
       const href = /<link rel="alternate" href="([^"]+)"/.exec(e)?.[1] || '';
       return { id: tag(e, 'yt:videoId'), short: href.includes('/shorts/'), title: calm(tag(e, 'title')), at: Date.parse(tag(e, 'published')) || 0 };
     }).filter((v) => v.id && !v.short);
-    const feed = { at: Date.now(), handle: s.handle, name, items };
-    save('stammFeed', feed);
+    const feed = { at: Date.now(), name, items };
+    save('stammFeed', { ...(load('stammFeed', {}) || {}), [chKey(handle)]: feed });
     return feed;
+  }
+  async function stammLoad() {
+    const out = {};
+    await Promise.all(stamm().channels.map(async (h) => { try { out[chKey(h)] = await feedOf(h); } catch (e) { out[chKey(h)] = { error: e.message || 'Fehler', items: [] }; } }));
+    return out;
   }
   const playMark = () => { const ns = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(ns, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M8 5.5v13l10.5-6.5Z'); s.append(p); return s; };
   function ago(at) {
@@ -2238,43 +2251,51 @@
     return `vor ${Math.round(d / 30)} Monaten`;
   }
   function stammView() {
+    const s = stamm();
     const h = new Date().getHours();
     const head = [el('p', { className: 'sog-stamm-date' }, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })),
       el('h1', {}, h < 11 ? 'Guten Morgen!' : h < 18 ? 'Guten Tag!' : 'Guten Abend!')];
-    if (!stammFeed) {
+    if (!s.channels.length) return [...head, el('p', {}, 'Noch ist kein Sender gewählt. Unter dem Zahnrad suchst du dir einen oder mehrere aus, zum Beispiel aus deinen Abos.'), btn('Sender wählen', settings, true)];
+    if (!stammFeeds) {
       if (!stammLoading) {
         stammLoading = true;
-        stammLoad().then((x) => { stammFeed = x; }, (e) => { stammFeed = { error: e.message || 'Fehler', items: [] }; })
-          .finally(() => { stammLoading = false; if (pageName() === 'home') renderRoom(true); });
+        stammLoad().then((x) => { stammFeeds = x; }).finally(() => { stammLoading = false; if (pageName() === 'home') renderRoom(true); });
       }
       return [...head, el('p', { className: 'sog-stamm-left' }, 'Die Sendungen werden geholt …')];
-    }
-    if (stammFeed.error || !stammFeed.items.length) {
-      return [...head, el('p', {}, `Der Kanal ließ sich gerade nicht laden${stammFeed.error ? ` (${stammFeed.error})` : ''}. Unter dem Zahnrad steht, welcher Kanal eingestellt ist.`),
-        btn('Nochmal versuchen', () => { stammFeed = null; save('stammFeed', null); renderRoom(true); }, true)];
     }
     const seen = new Set(load('seen', []));
     const left = stammLeft();
     const pic = (id, big) => el('img', { className: 'sog-pic', src: `https://i.ytimg.com/vi/${id}/${big ? 'hqdefault' : 'mqdefault'}.jpg`, alt: '', loading: big ? 'eager' : 'lazy' });
     const open = (v) => () => go('/watch?v=' + v.id);
-    const [first, ...rest] = stammFeed.items;
-    const shot = el('span', { className: 'sog-stamm-shot' }, pic(first.id, true), el('span', { className: 'sog-stamm-play' }, playMark()));
-    if (Date.now() - first.at < 7 * 864e5 && !seen.has(first.id)) shot.append(el('span', { className: 'sog-stamm-new' }, 'Neu'));
-    return [...head,
-      el('p', { className: 'sog-stamm-left' }, left === Infinity ? `Heute ${mins(today().watch + today().browse)} geschaut` : left > 0 ? `Noch ${mins(left)} für heute` : 'Für heute ist die Zeit um'),
-      el('button', { type: 'button', className: 'sog-stamm-big', onclick: open(first) }, shot,
-        el('span', { className: 'sog-stamm-text' }, el('small', {}, [stammFeed.name, ago(first.at)].filter(Boolean).join(' · ')), el('strong', {}, first.title))),
-      el('h2', { className: 'sog-stamm-h' }, 'Ältere Folgen'),
-      el('div', { className: 'sog-stamm-grid' }, ...rest.map((v) => el('button', { type: 'button', className: 'sog-stamm-tile', onclick: open(v) },
-        el('span', { className: 'sog-stamm-shot' }, pic(v.id)),
-        el('span', { className: 'sog-stamm-text' }, el('strong', {}, v.title), el('small', {}, ago(v.at) + (seen.has(v.id) ? ' · gesehen' : '')))))),
-    ];
+    const tile = (v, label) => el('button', { type: 'button', className: 'sog-stamm-tile', onclick: open(v) },
+      el('span', { className: 'sog-stamm-shot' }, pic(v.id)),
+      el('span', { className: 'sog-stamm-text' }, el('strong', {}, v.title), el('small', {}, [label, ago(v.at), seen.has(v.id) ? 'gesehen' : ''].filter(Boolean).join(' · '))));
+    const out = [...head, el('p', { className: 'sog-stamm-left' }, left === Infinity ? `Heute ${mins(today().watch + today().browse)} geschaut` : left > 0 ? `Noch ${mins(left)} für heute` : 'Für heute ist die Zeit um')];
+    const [mainH, ...more] = s.channels;
+    const main = stammFeeds[chKey(mainH)];
+    if (!main || main.error || !main.items.length) {
+      out.push(el('p', {}, `„${mainH}“ ließ sich gerade nicht laden${main?.error ? ` (${main.error})` : ''}. Unter dem Zahnrad kannst du den Sender prüfen.`),
+        btn('Nochmal versuchen', () => { stammFeeds = null; save('stammFeed', {}); renderRoom(true); }, true));
+    } else {
+      const [first, ...rest] = main.items;
+      const shot = el('span', { className: 'sog-stamm-shot' }, pic(first.id, true), el('span', { className: 'sog-stamm-play' }, playMark()));
+      if (Date.now() - first.at < 7 * 864e5 && !seen.has(first.id)) shot.append(el('span', { className: 'sog-stamm-new' }, 'Neu'));
+      out.push(el('button', { type: 'button', className: 'sog-stamm-big', onclick: open(first) }, shot,
+        el('span', { className: 'sog-stamm-text' }, el('small', {}, [main.name, ago(first.at)].filter(Boolean).join(' · ')), el('strong', {}, first.title))));
+      if (s.older && rest.length) out.push(el('h2', { className: 'sog-stamm-h' }, 'Ältere Folgen'), el('div', { className: 'sog-stamm-grid' }, ...rest.map((v) => tile(v))));
+    }
+    // Weitere Sender: je die zwei neuesten Folgen
+    const others = more.map((h) => [h, stammFeeds[chKey(h)]]).filter(([, x]) => x && !x.error && x.items.length);
+    if (others.length) out.push(el('h2', { className: 'sog-stamm-h' }, 'Weitere Sender'),
+      el('div', { className: 'sog-stamm-grid' }, ...others.flatMap(([, x]) => x.items.slice(0, 2).map((v) => tile(v, x.name)))));
+    return out;
   }
   // Ist das Zeitkonto leer, kommt ein freundlicher Schluss statt YouTube
   function stammStop() {
     stopVideo();
+    const name = stammFeeds?.[chKey(stamm().channels[0] || '')]?.name;
     openLayer(el('h2', {}, 'Für heute ist Schluss'),
-      el('p', {}, `Du hast heute ${mins(stamm().limit * 60)} geschaut. Morgen gibt es wieder Neues${stammFeed?.name ? ` von ${stammFeed.name}` : ''}.`),
+      el('p', {}, `Du hast heute ${mins(stamm().limit * 60)} geschaut. Morgen gibt es wieder Neues${name ? ` von ${name}` : ''}.`),
       btn('Einstellungen', settings));
   }
   const STAMM_CSS = `
@@ -2296,6 +2317,9 @@
   .sog-stamm-tile .sog-stamm-text{padding:10px 12px 14px}
   .sog-stamm-tile strong{font-size:17px;line-height:1.3;font-weight:600;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .sog-stamm-tile small{font-size:15px}
+  .sog-layer .sog-main small{color:inherit!important;opacity:.85}
+  .sog-layer select{width:100%;min-height:48px;margin:6px 0;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
+  .sog-layer form.sog-row input{flex:1;min-width:0;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
   `;
 
   function doorView() {
@@ -2424,21 +2448,35 @@
     });
 
     const none = (t) => [el('p', {}, t)];
-    // Stammsender: an/aus, Kanal, Zeitkonto
+    // Stammsender: an/aus, Sender, Zeitkonto, ältere Folgen
     const st = stamm();
-    const chIn = el('input', { type: 'text', value: st.handle, autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': 'Lieblingskanal', placeholder: '@kanal oder Link zum Kanal' });
-    chIn.addEventListener('change', () => { setStamm({ handle: chIn.value.trim() || STAMM0.handle }); stammFeed = null; save('stammFeed', null); });
+    const reopen = () => { stammFeeds = null; settings(); };
+    const known = load('stammFeed', {}) || {};
+    const chRows = st.channels.map((h, i) => el('div', { className: 'sog-row' }, el('span', {}, known[chKey(h)]?.name || h, el('small', {}, i ? 'Weiterer Sender' : 'Hauptsender, steht ganz oben')),
+      el('div', { className: 'sog-pair' },
+        ...(i ? [el('button', { type: 'button', 'aria-label': `${h} nach oben`, onclick: () => { const c = [...stamm().channels]; c.splice(i, 1); c.unshift(h); setStamm({ channels: c }); reopen(); } }, 'Nach oben')] : []),
+        el('button', { type: 'button', 'aria-label': `${h} entfernen`, onclick: () => { setStamm({ channels: stamm().channels.filter((x) => x !== h) }); reopen(); } }, 'Entfernen'))));
+    const addIn = el('input', { type: 'text', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': 'Sender hinzufügen', placeholder: '@kanal oder Link zum Kanal' });
+    const add = (h) => { h = h.trim(); if (!h || stamm().channels.some((x) => chKey(x) === chKey(h))) return; setStamm({ channels: [...stamm().channels, h] }); reopen(); };
+    const addForm = el('form', { className: 'sog-row' }, addIn, el('button', { type: 'submit' }, 'Hinzufügen'));
+    addForm.addEventListener('submit', (e) => { e.preventDefault(); add(addIn.value); });
+    const mine = Object.values(subs()).filter((c) => c.path && !st.channels.some((x) => chKey(x) === chKey(c.path))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const pick = el('select', { 'aria-label': 'Aus deinen Abos wählen' }, el('option', { value: '' }, mine.length ? 'Aus deinen Abos wählen …' : 'Noch keine Abos bekannt'), ...mine.map((c) => el('option', { value: c.path }, c.name)));
+    pick.addEventListener('change', () => add(pick.value));
     const limitOut = el('output', {}, st.limit ? `${st.limit} Min.` : 'frei');
     const limitStep = (dir) => () => { const x = Math.min(300, Math.max(0, stamm().limit + dir * 15)); setStamm({ limit: x }); limitOut.textContent = x ? `${x} Min.` : 'frei'; };
+    const olderBtn = el('button', { type: 'button', 'aria-pressed': String(st.older), onclick: () => { setStamm({ older: !stamm().older }); olderBtn.textContent = stamm().older ? 'Ja' : 'Nein'; olderBtn.setAttribute('aria-pressed', String(stamm().older)); } }, st.older ? 'Ja' : 'Nein');
     const stamBox = [
       el('h3', {}, 'Stammsender'),
-      el('p', {}, 'Ein Lieblingskanal ganz oben, große Bilder, ein festes Zeitkonto. Keine Atempausen, keine Fragen vor dem Video.'),
-      el('button', { type: 'button', className: st.on ? 'sog-main' : 'sog-alt', 'aria-pressed': String(st.on), onclick: () => { setStamm({ on: !stamm().on }); stammFeed = null; settings(); } },
+      el('p', {}, 'Statt Tagesprogramm: deine Lieblingssender ganz oben, große Bilder, ein festes Zeitkonto. Keine Atempausen, keine Fragen vor dem Video.'),
+      el('button', { type: 'button', className: st.on ? 'sog-main' : 'sog-alt', 'aria-pressed': String(st.on), onclick: () => { setStamm({ on: !stamm().on }); reopen(); } },
         st.on ? 'Stammsender ist an' : 'Stammsender einschalten', el('small', {}, st.on ? 'Tippen zum Ausschalten' : 'Dein Tagesprogramm bleibt erhalten')),
-      el('div', { className: 'sog-row' }, el('span', {}, 'Lieblingskanal'), chIn),
+      ...(chRows.length ? chRows : [el('p', {}, 'Noch kein Sender gewählt.')]),
+      pick, addForm,
       el('div', { className: 'sog-row' }, el('span', {}, 'Am Tag höchstens'), el('div', { className: 'sog-step' },
         el('button', { type: 'button', 'aria-label': 'Weniger Zeit', onclick: limitStep(-1) }, '−'), limitOut,
-        el('button', { type: 'button', 'aria-label': 'Mehr Zeit', onclick: limitStep(1) }, '+')))];
+        el('button', { type: 'button', 'aria-label': 'Mehr Zeit', onclick: limitStep(1) }, '+'))),
+      el('div', { className: 'sog-row' }, el('span', {}, 'Ältere Folgen zeigen'), olderBtn)];
     openLayer(
       el('h2', {}, 'Einstellungen'), freshButton(), ...stamBox, el('h3', {}, 'Allgemein'), btn('Mein Rückblick', review), ...rows,
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : none('Noch leer.')),
