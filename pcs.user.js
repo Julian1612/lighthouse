@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.7
+// @version      2.8
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -1312,7 +1312,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.7";
+  var VERSION = "2.8";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1673,7 +1673,7 @@ ${link(e.href)}`.trim() }).toString();
   function mark() {
     const b = document.querySelector(".vl-bar");
     if (!b) return;
-    const i = where();
+    const i = b.dataset.sub ? -1 : where();
     const items = Array.from(b.querySelectorAll("a,button"));
     items.forEach((x, k) => {
       if (k === i) x.setAttribute("aria-current", k === 3 ? "true" : "page");
@@ -1711,6 +1711,17 @@ ${link(e.href)}`.trim() }).toString();
       if (t) t.scrollIntoView({ behavior: "smooth" });
       else window.scrollTo({ top: 0, behavior: "smooth" });
     });
+    if (!isHome()) {
+      // Unterseite: zurück, wo du herkamst, oder zur Startseite
+      const back = (e) => {
+        e.preventDefault();
+        let ours = false;
+        try { ours = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch { /* egal */ }
+        if (ours && history.length > 1) history.back();
+        else location.href = "/";
+      };
+      return el("nav", { class: "vl-bar", "data-sub": "1", "aria-label": "Navigation" }, el("i", { "aria-hidden": "true" }), el("a", { href: "/", click: back }, "‹ Zurück"), el("a", { href: "/" }, "Start"), el("button", { type: "button", click: glossary }, "Hilfe"));
+    }
     return el("nav", { class: "vl-bar", "aria-label": "Hauptmenü" }, el("i", { "aria-hidden": "true" }), el("a", { href: "/", click: jump(0, "") }, "Heute"), el("a", { href: "/#v-cal", click: jump(1, "v-cal") }, "Rennen"), el("a", { href: "/#v-rank", click: jump(2, "v-rank") }, "Beste"), el("button", { type: "button", click: glossary }, "Hilfe"));
   }
   var original = () => el("button", { type: "button", click: () => {
