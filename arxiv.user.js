@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.0
+// @version      1.1
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -336,7 +336,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -446,6 +446,7 @@
   let problem = null;
   let ticket = 0;
   let lastShown = '';
+  let shownRoom = null;
   function content() {
     if (problem) return [el('h1', {}, 'Das hat gerade nicht geklappt.'), el('p', {}, `arXiv antwortet nicht (${problem.message}). arXiv bittet um langsame Abfragen, warte kurz.`), btn('Nochmal versuchen', route, true), btn('Zum Eingang', goHome)];
     if (loading) return [el('h1', { className: 'sog-wait' }, view.page === 'seminar' ? 'Das Seminar wird vorbereitet' : 'Einen Moment'), el('p', {}, view.page === 'seminar' ? 'Ich lese die neuen Paper und suche die besten für dich aus.' : 'Ich hole das Paper.')];
@@ -456,13 +457,14 @@
     return door();
   }
   function render() {
-    if (view.page === 'original') { room()?.remove(); bar?.remove(); return; }
+    if (view.page === 'original') { room()?.remove(); bar?.remove(); shownRoom = null; return; }
     const key = location.href;
     const next = el('main', { className: 'sog-ui sog-room', 'data-page': view.page }, el('div', { className: 'sog-box' }, ...content()));
     if (key !== lastShown && !loading) next.classList.add('sog-in');
     if (!loading) lastShown = key;
-    const old = room();
+    const old = shownRoom?.isConnected ? shownRoom : room();
     if (old) old.replaceWith(next); else document.documentElement.append(next);
+    shownRoom = next;
     mountBar();
   }
   async function route() {
@@ -536,7 +538,7 @@
     e.preventDefault();
     go(u.pathname + u.search);
   }, true);
-  window.addEventListener('popstate', route);
+  window.addEventListener('popstate', () => route().catch(giveUp));
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const paintDark = () => document.documentElement.toggleAttribute('data-sog-dark', dark.matches);
   paintDark();
@@ -671,8 +673,31 @@
       @keyframes sog-reveal{from{opacity:0;transform:translateY(24px) scale(.97)}}
     }
   }`;
-  if (typeof GM_addStyle === 'function') GM_addStyle(CSS);
-  else document.documentElement.append(el('style', {}, CSS));
 
-  route();
+  // Safari und die Seite selbst werfen beim Laden gern wieder raus, was wir eingehängt haben. Dieser Wächter hängt es zurück, wie bei Reddit und Wikipedia.
+  const styleEl = el('style', { id: 'sog-style' }, CSS);
+  function hold() {
+    if (!styleEl.isConnected) (document.head || document.documentElement).append(styleEl);
+    if (view.page === 'original') return;
+    if (document.documentElement.dataset.sogPage !== view.page) document.documentElement.dataset.sogPage = view.page;
+    if (document.body && document.body.style.getPropertyValue('display') !== 'none') document.body.style.setProperty('display', 'none', 'important');
+    if (shownRoom && !shownRoom.isConnected) document.documentElement.append(shownRoom);
+    if (bar && !bar.isConnected) document.documentElement.append(bar);
+  }
+  hold();
+  new MutationObserver(hold).observe(document.documentElement, { childList: true });
+  document.addEventListener('DOMContentLoaded', hold);
+  window.addEventListener('load', hold);
+  setInterval(hold, 1000);
+
+  // Sicherung: Klappt etwas nicht, zeigen wir lieber die Originalseite als eine schwarze Fläche.
+  function giveUp(e) {
+    try { console.error('[ohne Sog]', e); } catch (_) {}
+    view = { page: 'original' };
+    delete document.documentElement.dataset.sogPage;
+    document.body?.style.removeProperty('display');
+    room()?.remove(); bar?.remove(); shownRoom = null;
+  }
+  setTimeout(() => { if (view.page !== 'original' && !shownRoom?.isConnected && !room()) giveUp('kein Inhalt'); }, 4000);
+  Promise.resolve().then(route).catch(giveUp);
 })();

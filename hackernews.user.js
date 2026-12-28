@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      1.1
+// @version      1.2
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
@@ -239,7 +239,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.1';
+  const VERSION = '1.2';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -352,9 +352,9 @@
 
   // ───────────── Jobs: „Who is hiring?“ und die Stellen der YC-Firmen, nach deiner Region gefiltert ─────────────
   // Die Anzeigen sind englisch. Wer deutsch sucht, findet trotzdem: „Deutschland“ sucht auch nach „Germany“.
-  const ALIAS = { deutschland: ['germany'], münchen: ['munich'], muenchen: ['munich'], köln: ['cologne'], koeln: ['cologne'], wien: ['vienna'], zürich: ['zurich'], zuerich: ['zurich'],
-    schweiz: ['switzerland'], österreich: ['austria'], oesterreich: ['austria'], europa: ['europe', 'eu', 'emea'], niederlande: ['netherlands'], frankreich: ['france'], spanien: ['spain'],
-    italien: ['italy'], england: ['uk', 'united kingdom'], großbritannien: ['uk', 'united kingdom'], grossbritannien: ['uk', 'united kingdom'], usa: ['united states'], kanada: ['canada'], dänemark: ['denmark'], schweden: ['sweden'], polen: ['poland'] };
+  const ALIAS = { deutschland: ['germany'], 'münchen': ['munich'], muenchen: ['munich'], 'köln': ['cologne'], koeln: ['cologne'], wien: ['vienna'], 'zürich': ['zurich'], zuerich: ['zurich'],
+    schweiz: ['switzerland'], 'österreich': ['austria'], oesterreich: ['austria'], europa: ['europe', 'eu', 'emea'], niederlande: ['netherlands'], frankreich: ['france'], spanien: ['spain'],
+    italien: ['italy'], england: ['uk', 'united kingdom'], 'großbritannien': ['uk', 'united kingdom'], grossbritannien: ['uk', 'united kingdom'], usa: ['united states'], kanada: ['canada'], 'dänemark': ['denmark'], schweden: ['sweden'], polen: ['poland'] };
   const textOf = (html) => (new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
   let jobs = null;
   async function loadJobs() {
@@ -418,6 +418,7 @@
   let problem = null;
   let ticket = 0;
   let lastShown = '';
+  let shownRoom = null;
   function content() {
     if (problem) return [prompt('fehler'), el('h1', {}, 'Das hat gerade nicht geklappt.'), el('p', {}, `Hacker News oder die Suche antworten nicht (${problem.message}).`), btn('Nochmal versuchen', route, true), btn('Zum Eingang', goHome)];
     if (loading) return [prompt('lädt'), el('h1', { className: 'sog-cursor' }, view.page === 'edition' ? 'Die Auslese wird gedruckt' : view.page === 'jobs' ? 'Ich sammle die Stellen' : 'Einen Moment'), el('p', {}, 'Ich hole die Daten.')];
@@ -429,13 +430,14 @@
     return door();
   }
   function render() {
-    if (view.page === 'original') { room()?.remove(); bar?.remove(); return; }
+    if (view.page === 'original') { room()?.remove(); bar?.remove(); shownRoom = null; return; }
     const key = location.href;
     const next = el('main', { className: 'sog-ui sog-room', 'data-page': view.page }, el('div', { className: 'sog-box' }, ...content()));
     if (key !== lastShown && !loading) next.classList.add('sog-in');
     if (!loading) lastShown = key;
-    const old = room();
+    const old = shownRoom?.isConnected ? shownRoom : room();
     if (old) old.replaceWith(next); else document.documentElement.append(next);
+    shownRoom = next;
     if (!old || old.dataset.href !== key) next.scrollTop = 0;
     next.dataset.href = key;
     mountBar();
@@ -514,7 +516,7 @@
     e.preventDefault();
     go(u.pathname + u.search);
   }, true);
-  window.addEventListener('popstate', route);
+  window.addEventListener('popstate', () => route().catch(giveUp));
 
   // ───────────── Aussehen: ein ruhiges Terminal, Bedienung wie in allen Apps ─────────────
   const CSS = `
@@ -644,12 +646,35 @@
       @keyframes sog-reveal{from{opacity:0;transform:translateY(24px) scale(.97)}}
     }
   }`;
-  if (typeof GM_addStyle === 'function') GM_addStyle(CSS);
-  else document.documentElement.append(el('style', {}, CSS));
+
+  // Safari und die Seite selbst werfen beim Laden gern wieder raus, was wir eingehängt haben. Dieser Wächter hängt es zurück, wie bei Reddit und Wikipedia.
+  const styleEl = el('style', { id: 'sog-style' }, CSS);
+  function hold() {
+    if (!styleEl.isConnected) (document.head || document.documentElement).append(styleEl);
+    if (view.page === 'original') return;
+    if (document.documentElement.dataset.sogPage !== view.page) document.documentElement.dataset.sogPage = view.page;
+    if (document.body && document.body.style.getPropertyValue('display') !== 'none') document.body.style.setProperty('display', 'none', 'important');
+    if (shownRoom && !shownRoom.isConnected) document.documentElement.append(shownRoom);
+    if (bar && !bar.isConnected) document.documentElement.append(bar);
+  }
+  hold();
+  new MutationObserver(hold).observe(document.documentElement, { childList: true });
+  document.addEventListener('DOMContentLoaded', hold);
+  window.addEventListener('load', hold);
+  setInterval(hold, 1000);
 
   // Beim Tippen in die Suche verschwindet die Leiste, damit sie nicht über der Tastatur klebt
   document.addEventListener('focusin', (e) => { if (e.target.matches?.('.sog-ui input')) document.documentElement.dataset.sogTyping = ''; });
   document.addEventListener('focusout', () => { delete document.documentElement.dataset.sogTyping; });
 
-  route();
+  // Sicherung: Klappt etwas nicht, zeigen wir lieber die Originalseite als eine schwarze Fläche.
+  function giveUp(e) {
+    try { console.error('[ohne Sog]', e); } catch (_) {}
+    view = { page: 'original' };
+    delete document.documentElement.dataset.sogPage;
+    document.body?.style.removeProperty('display');
+    room()?.remove(); bar?.remove(); shownRoom = null;
+  }
+  setTimeout(() => { if (view.page !== 'original' && !shownRoom?.isConnected && !room()) giveUp('kein Inhalt'); }, 4000);
+  Promise.resolve().then(route).catch(giveUp);
 })();
