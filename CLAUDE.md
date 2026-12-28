@@ -12,7 +12,7 @@ Arbeite direkt auf `main`. Mach vorher `git pull`.
 
 ## Neue Fassung
 
-- Die Nummer steht an zwei Stellen und muss gleich sein: im Kopf (`@version`) und im Code (`const VERSION`).
+- Die Nummer steht an zwei Stellen und muss gleich sein: im Kopf (`@version`) und im Code (`const VERSION`, bei pcs.user.js `var VERSION`).
 - Erzeuge danach jede `.meta.js` neu. Sie ist genau der Kopf der `.user.js`:
 
   ```sh
