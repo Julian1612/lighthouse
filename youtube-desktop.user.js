@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.4
+// @version      1.5
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.4';
+  const VERSION = '1.5';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -220,7 +220,7 @@
   html:not([data-yd-own-colors]) :is(ytd-watch-metadata h1 yt-formatted-string,ytd-watch-metadata #channel-name a,ytd-watch-metadata #description,ytd-comment-view-model #content-text,ytd-comment-view-model #author-text,ytd-comment-view-model #author-text span,ytd-comments-header-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer .title,#guide-section-title){color:var(--sog-ink)!important}
   html:not([data-yd-own-colors]) :is(ytd-comment-view-model #published-time-text a,ytd-comment-view-model #vote-count-middle,ytd-comment-replies-renderer #more-replies button,ytd-watch-metadata #info){color:var(--sog-soft)!important}
   html:not([data-yd-own-colors]) :is(tp-yt-app-drawer #contentContainer,ytd-guide-renderer,#guide-content){background:var(--sog-paper)!important}
-  .yd-bar button{display:grid;place-items:center;flex:none;min-width:52px;height:56px;border:0;border-radius:22px;background:none;color:inherit;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s}
+  .yd-bar button{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:6px 4px;padding:0;border:0;border-radius:50%;background:none;color:inherit;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s}
   .yd-bar button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
   .yd-bar button:active{transform:scale(.9)}
   .yd-bar span{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis}
@@ -432,9 +432,9 @@
     addStyle();
     if (!bar || !bar.isConnected) {
       bar = el('nav', { className: 'yd-bar yd-ui', 'aria-label': 'YouTube ohne Sog' },
-        el('button', { type: 'button', 'aria-label': 'Startseite', title: 'Startseite', onclick: () => location.assign(homePath()) }, icon(HOUSE)),
+        el('button', { type: 'button', 'aria-label': 'Startseite', onclick: () => location.assign(homePath()) }, icon(HOUSE)),
         el('span', { role: 'status' }, ''),
-        el('button', { type: 'button', 'aria-label': 'Einstellungen', title: 'Einstellungen', onclick: settings }, icon(GEAR, 'yd-gear')));
+        el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, icon(GEAR, 'yd-gear')));
       document.body.appendChild(bar);
     }
     showTime();
