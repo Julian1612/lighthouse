@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      2.0
+// @version      2.1
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -81,8 +81,8 @@
   const HOME = LANG === 'de' ? '/wiki/Wikipedia:Hauptseite' : '/wiki/Main_Page';
 
   const KEY = 'wikiSog.';
-  // Diese Daten liegen in Tampermonkey, die Zähler nur im Browser
-  const DURABLE = new Set(['cfg', 'list', 'offline', 'sheet', 'learned', 'topics', 'opened']);
+  // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
+  const DURABLE = new Set(['cfg', 'days', 'list', 'offline', 'sheet', 'learned', 'topics', 'opened']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -1333,7 +1333,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '2.0';
+  const VERSION = '2.1';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
