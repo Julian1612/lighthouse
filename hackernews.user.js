@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      1.4
+// @version      1.5
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
@@ -26,7 +26,7 @@
   const TRACE = [];
   const t0 = Date.now();
   const trace = (s) => { TRACE.push(((Date.now() - t0) / 1000).toFixed(2) + ' s  ' + s); };
-  const errText = (e) => String((e && (e.stack || e.message)) || e).split('\n').slice(0, 5).join('\n');
+  const errText = (e) => (e && e.message ? (e.name || 'Fehler') + ': ' + e.message + '\n' : '') + String((e && e.stack) || (e && e.message ? '' : e)).split('\n').slice(0, 5).join('\n');
   addEventListener('error', (e) => trace('Fehler: ' + (e.message || '?') + ' (' + String(e.filename || '').slice(-40) + ':' + e.lineno + ')'));
   addEventListener('unhandledrejection', (e) => trace('Abgelehnt: ' + errText(e.reason)));
   function report(title, e) {
@@ -115,7 +115,11 @@
       else if (k in n && typeof v !== 'string') n[k] = v;
       else n.setAttribute(k, v);
     }
-    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid);
+    for (const kid of kids.flat()) {
+      if (kid === null || kid === undefined || kid === false) continue;
+      // Manche Safari-Erweiterungen hängen sich in append() und scheitern dort. Dann der alte Weg.
+      try { n.append(kid); } catch (e) { trace('append ersetzt: ' + (e && e.message)); n.appendChild(typeof kid === 'object' ? kid : document.createTextNode(String(kid))); }
+    }
     return n;
   }
   const btn = (text, onclick, main) => el('button', { type: 'button', className: main ? 'sog-main' : 'sog-alt', onclick }, ...[text].flat());
@@ -268,13 +272,13 @@
   function openLayer(...kids) {
     closeLayer();
     layer = el('div', { className: 'sog-ui sog-layer', role: 'dialog', 'aria-modal': 'true' }, el('div', { className: 'sog-box' }, ...kids));
-    document.documentElement.append(layer);
+    document.documentElement.appendChild(layer);
     layer.querySelector('button')?.focus({ preventScroll: true });
   }
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.4';
+  const VERSION = '1.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -471,7 +475,7 @@
     if (key !== lastShown && !loading) next.classList.add('sog-in');
     if (!loading) lastShown = key;
     const old = shownRoom?.isConnected ? shownRoom : room();
-    if (old) old.replaceWith(next); else document.documentElement.append(next);
+    if (old) { try { old.replaceWith(next); } catch (e) { trace('replaceWith ersetzt: ' + (e && e.message)); old.parentNode.replaceChild(next, old); } } else document.documentElement.appendChild(next);
     shownRoom = next;
     trace('Ansicht gezeichnet: ' + view.page + (loading ? ' (lädt)' : ''));
     if (!old || old.dataset.href !== key) next.scrollTop = 0;
@@ -516,7 +520,7 @@
         el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', 'aria-label': 'Eingang', onclick: goHome }, homeIcon()), clock, mark,
           el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
     }
-    if (!bar.isConnected) document.documentElement.append(bar);
+    if (!bar.isConnected) document.documentElement.appendChild(bar);
     updateBar();
   }
   function updateBar() {
@@ -684,14 +688,19 @@
   }`;
 
   // Safari und die Seite selbst werfen beim Laden gern wieder raus, was wir eingehängt haben. Dieser Wächter hängt es zurück, wie bei Reddit und Wikipedia.
-  const styleEl = el('style', { id: 'sog-style' }, CSS);
+  let styleEl = null;
+  try { styleEl = document.createElement('style'); styleEl.id = 'sog-style'; styleEl.textContent = CSS; } catch (e) { trace('Stil-Element ging nicht: ' + (e && e.message)); styleEl = null; }
+  let gmStyled = false;
   function hold() {
-    if (!styleEl.isConnected) (document.head || document.documentElement).append(styleEl);
+    if (styleEl && !styleEl.isConnected) {
+      try { (document.head || document.documentElement).appendChild(styleEl); } catch (e) { trace('Stil einhängen ging nicht: ' + (e && e.message)); styleEl = null; }
+    }
+    if (!styleEl && !gmStyled && typeof GM_addStyle === 'function') { gmStyled = true; try { GM_addStyle(CSS); trace('Stil über GM_addStyle'); } catch (e) { trace('GM_addStyle ging nicht: ' + (e && e.message)); } }
     if (view.page === 'original') return;
     if (document.documentElement.dataset.sogPage !== view.page) document.documentElement.dataset.sogPage = view.page;
     if (document.body && document.body.style.getPropertyValue('display') !== 'none') document.body.style.setProperty('display', 'none', 'important');
-    if (shownRoom && !shownRoom.isConnected) document.documentElement.append(shownRoom);
-    if (bar && !bar.isConnected) document.documentElement.append(bar);
+    if (shownRoom && !shownRoom.isConnected) document.documentElement.appendChild(shownRoom);
+    if (bar && !bar.isConnected) document.documentElement.appendChild(bar);
   }
 
   // Beim Tippen in die Suche verschwindet die Leiste, damit sie nicht über der Tastatur klebt
