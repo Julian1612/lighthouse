@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.3
+// @version      2.4
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -768,6 +768,8 @@ html[data-vl=ready] body>*:not(#vl):not(.vl-sheet):not(.vl-bar){display:none!imp
 .v-list .gap i{position:absolute;left:0;top:0;height:5px;border-radius:3px;width:var(--w);background:var(--ink)}
 .v-foot{padding:44px 20px 0;color:var(--mute);font-size:15px}
 #vl .v-foot button{text-decoration:underline;text-underline-offset:3px;min-height:44px;font-size:16px}
+.v-get{display:block!important;width:100%;text-align:left!important;min-height:64px;padding:14px 18px!important;margin:18px 0 8px!important;border-radius:18px!important;border:1.5px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;text-decoration:none!important;font-family:system-ui,-apple-system,sans-serif!important}
+.v-get b{display:block;font-size:17px;font-weight:700}.v-get span{display:block;font-size:15px;font-weight:400;color:var(--mute)}
 /* Leiste und Erklärblatt */
 .vl-bar{position:fixed;z-index:2147483000;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:2px;background:var(--night);color:var(--white);border-radius:32px;padding:6px;box-shadow:0 8px 30px rgba(0,0,0,.28)}
 .vl-bar :is(a,button){display:flex!important;align-items:center;min-height:50px;padding:0 17px!important;border-radius:26px;font-size:16px!important;font-weight:650;white-space:nowrap}
@@ -986,7 +988,7 @@ html:not([data-vl=skin]) .v-hint{display:none!important}
     mark();
     b.focus({ preventScroll: true });
   }
-  var glossary = () => sheet("Kurz erklärt", el("dl", {}, ...GLOSSARY.flatMap(([a, b]) => [el("dt", {}, a), el("dd", {}, b)])));
+  var glossary = () => sheet("Kurz erklärt", el("dl", {}, ...GLOSSARY.flatMap(([a, b]) => [el("dt", {}, a), el("dd", {}, b)])), freshButton());
   function tag(cls) {
     if (!cls) return null;
     const c = classOf(cls);
@@ -1257,7 +1259,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.3";
+  var VERSION = "2.4";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1277,6 +1279,21 @@ ${link(e.href)}`.trim() }).toString();
     } });
   });
   var install = () => location.assign(`${SOURCE}.user.js`);
+  // Wie bei den anderen Apps: Knopf in der App, der nach einer neuen Fassung schaut
+  function freshButton() {
+    const note = el("span", {}, `Du hast Fassung ${VERSION}`);
+    return el("button", { type: "button", class: "v-get", click: () => {
+      note.textContent = "Ich schaue nach";
+      latest().then((v) => {
+        if (newer(v, VERSION)) {
+          note.textContent = `Fassung ${v} wird geöffnet`;
+          install();
+        } else note.textContent = `Du hast schon die neueste, ${VERSION}`;
+      }).catch(() => {
+        note.textContent = "Gerade nicht erreichbar, versuch es gleich noch mal";
+      });
+    } }, el("b", {}, "Neueste Fassung holen"), note);
+  }
   function freshCard() {
     const box = el("div", { class: "v-fresh" });
     latest().then((v) => {
@@ -1660,7 +1677,7 @@ ${link(e.href)}`.trim() }).toString();
       { id: "vl" },
       topBar(),
       ...kids,
-      el("div", { class: "v-foot" }, el("p", {}, `Alle Daten: ProCyclingStats. Die Ansicht ist dein eigenes Skript, Version ${VERSION}.`), original())
+      el("div", { class: "v-foot" }, el("p", {}, `Alle Daten: ProCyclingStats. Die Ansicht ist dein eigenes Skript, Version ${VERSION}.`), freshButton(), original())
     );
   }
   var root = () => document.documentElement;
@@ -1747,7 +1764,7 @@ ${link(e.href)}`.trim() }).toString();
     const title = part("Titel", () => pageTitle(document));
     putFirst(document.body, el("div", { id: "vl", class: "lite" }, topBar(), title && el("div", { class: "v-title" }, el("h1", { class: "d" }, title)), unknownHint(), part("Reiter", () => chips("Mehr dazu", readNav(document)))));
     put(document.body, bar());
-    if (!document.querySelector(".v-back")) put(document.body, el("div", { class: "v-back" }, original()));
+    if (!document.querySelector(".v-back")) put(document.body, el("div", { class: "v-back" }, freshButton(), original()));
     reveal("skin");
     mark();
   }
