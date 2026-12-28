@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.3
+// @version      5.4
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -400,6 +400,12 @@
   @keyframes sog-breath{0%{transform:scale(.55)}40%{transform:scale(1.15)}100%{transform:scale(.55)}}
   @media (prefers-reduced-motion:reduce){.sog-circle{animation:none;transform:scale(.8)}}
   .sog-box form{display:flex;gap:8px;margin:0 0 40px}
+  .sog-check{margin:0 0 22px;padding:14px 16px;border-radius:16px;background:var(--sog-card);border:2px solid var(--sog-accent);font-size:17px;line-height:1.4;text-align:left}
+  .sog-check p{margin:0}
+  .sog-check-do{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .sog-check-do > button{flex:1 1 130px;min-height:48px!important;margin:0!important;padding:8px 12px!important;border-radius:12px!important;border:1px solid var(--sog-line)!important;background:var(--sog-paper)!important;color:var(--sog-ink)!important;font-size:16px!important;font-weight:600!important;line-height:1.25!important;text-align:center!important}
+  .sog-check-do > button:last-child{background:var(--sog-accent)!important;border-color:var(--sog-accent)!important;color:var(--sog-on-accent,#fff)!important}
+  .sog-peek{cursor:pointer}
   .sog-box :is(input,select){width:100%;min-width:0;font-size:18px;min-height:52px;padding:10px 14px;border-radius:3px;border:1px solid var(--sog-soft);background:var(--sog-card);color:var(--sog-ink);appearance:none;-webkit-appearance:none}
   .sog-box input::placeholder{color:var(--sog-soft);opacity:1}
   .sog-box form button{flex:none;background:var(--sog-accent);color:var(--sog-on-accent);border-radius:3px;padding:0 18px}
@@ -1172,6 +1178,24 @@
   function logBlocked(v) {
     const all = load('blocked', []);
     if (!all.some((x) => x.id === v.id)) save('blocked', [{ id: v.id, title: v.title, channel: v.channel, why: v.out }, ...all].slice(0, 60));
+  }
+  // Aussortiertes nachprüfen: ok = der Filter lag richtig
+  const unchecked = () => load('blocked', []).filter((x) => !x.sure);
+  function verdictOn(id, ok) {
+    const all = load('blocked', []);
+    if (ok) save('blocked', all.map((y) => (y.id === id ? { ...y, sure: true } : y)));
+    else { save('allowed', [...load('allowed', []), id].slice(-300)); save('blocked', all.filter((y) => y.id !== id)); feeds.clear(); }
+  }
+  function checkBox(p) {
+    const x = load('blocked', []).find((y) => y.id === p.id && !y.sure);
+    if (!x) return null;
+    const box = el('div', { className: 'sog-check', role: 'note' });
+    const say = (t) => box.replaceChildren(el('p', {}, t));
+    box.append(el('p', {}, el('strong', {}, `Aussortiert: ${WHY[x.why] || 'unpassend'}.`), ' Stimmt das?'),
+      el('div', { className: 'sog-check-do' },
+        btn('Ja, aussortiert lassen', () => { verdictOn(p.id, true); say('Danke. Der Beitrag bleibt aussortiert.'); }),
+        btn('Nein, zulassen', () => { verdictOn(p.id, false); say('Zugelassen. Der Filter lässt ihn ab jetzt durch.'); })));
+    return box;
   }
   function banAuthor(v) {
     if (v.author) save('authors', [...new Set([...load('authors', []), norm(v.author)])].slice(-500));
@@ -2097,6 +2121,7 @@
       return box;
     };
     return [
+      ...[checkBox(p)].filter(Boolean),
       ...headOf(p),
       ...(mediaOf(p.d).length ? [] : [heroOf(p)].filter(Boolean)),
       ...mediaOf(p.d),
@@ -2185,7 +2210,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.3';
+  const VERSION = '5.4';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2355,9 +2380,10 @@
       el('h3', {}, 'Deine Zeitung'), field('Name deiner Reddit-Zeitung', 'name', 'Pharos'),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : none('Noch leer.')),
       el('h3', {}, 'Communitys, zum Umsortieren antippen'), ...(channels.length ? channels : none('Noch keine einsortiert.')),
-      el('h3', {}, 'KI und Werbung, zuletzt aussortiert'),
-      ...(load('blocked', []).length ? load('blocked', []).slice(0, 20).map((x) => el('div', { className: 'sog-row' }, el('span', {}, x.title, el('small', {}, `${x.channel}, ${WHY[x.why] || ''}`)),
-        el('button', { type: 'button', onclick: (e) => { save('allowed', [...load('allowed', []), x.id].slice(-300)); save('blocked', load('blocked', []).filter((y) => y.id !== x.id)); feeds.clear(); e.target.textContent = 'Zugelassen'; e.target.disabled = true; } }, 'Zulassen'))) : none('Bisher nichts.')),
+      el('h3', {}, 'KI und Werbung, zuletzt aussortiert. Zum Prüfen antippen'),
+      ...(unchecked().length ? unchecked().slice(0, 20).map((x) => el('div', { className: 'sog-row' },
+        el('span', { className: 'sog-peek', role: 'link', tabIndex: 0, onclick: () => go(postUrl(x)), onkeydown: (e) => { if (e.key === 'Enter') go(postUrl(x)); } }, x.title, el('small', {}, `${x.channel}, ${WHY[x.why] || ''} · Ansehen ›`)),
+        el('button', { type: 'button', onclick: (e) => { verdictOn(x.id, false); e.target.textContent = 'Zugelassen'; e.target.disabled = true; } }, 'Zulassen'))) : none('Bisher nichts, oder alles geprüft.')),
       ...(load('authors', []).length ? [btn(`${load('authors', []).length} gesperrte Autoren freigeben`, (e) => { save('authors', []); feeds.clear(); e.currentTarget.remove(); })] : []),
       ...lookSection(updateLight, { dim: true }),
       el('h3', {}, ''), btn('Fertig', () => { closeLayer(); if (view.page !== 'original') route(); }, true));
