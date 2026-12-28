@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.6
+// @version      2.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -742,6 +742,11 @@ html[data-vl=ready] body>*:not(#vl):not(.vl-sheet):not(.vl-bar){display:none!imp
 /* Fahrer */
 .v-head{position:relative;margin:0 12px;background:var(--night);color:var(--white);border-radius:28px;overflow:hidden;min-height:330px;display:flex;flex-direction:column;padding:22px}
 .v-head .v-photo{width:46%;height:86%}
+.v-ava{position:absolute;right:0;bottom:0;width:41%;height:78%;border-radius:22px 0 0 0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0 8px;color:#fff;background:linear-gradient(140deg,hsl(var(--h) 62% 50%),hsl(calc(var(--h) + 40) 60% 26%))}
+.v-ava::before{content:'';position:absolute;inset:-30%;background:linear-gradient(115deg,transparent 44%,rgba(255,255,255,.17) 44% 55%,transparent 55%),radial-gradient(circle at 30% 20%,rgba(255,255,255,.22),transparent 55%)}
+#vl .v-ava span{position:relative;font-size:clamp(46px,14vw,74px);font-weight:800;letter-spacing:-.04em;line-height:1;text-shadow:0 2px 14px rgba(0,0,0,.25)}
+#vl .v-ava small{position:relative;max-width:100%;font-size:13px;font-weight:650;line-height:1.2;text-align:center;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-head .v-ava{width:46%;height:86%}
 .v-head h1{margin-top:auto!important;max-width:64%;position:relative}
 .v-head h1 small{display:block;font-size:21px;font-weight:500;line-height:1.2;margin-bottom:4px;letter-spacing:0;font-stretch:normal}
 .v-head h1 .d{display:block;font-size:clamp(36px,11vw,58px);overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
@@ -903,7 +908,7 @@ html:not([data-vl=skin]) .v-hint{display:none!important}
 #vl a.v-win{transition:transform .2s cubic-bezier(.3,1.4,.5,1)}#vl a.v-win:active{transform:scale(.985)}
 .v-star.v-burst{animation:v-pop .55s cubic-bezier(.3,1.8,.5,1)}
 @keyframes v-pop{35%{transform:scale(.65)}70%{transform:scale(1.3) rotate(12deg)}}
-.v-photo{animation:v-fade .5s ease-out}@keyframes v-fade{from{opacity:0;transform:scale(1.04)}}
+.v-photo,.v-ava{animation:v-fade .5s ease-out}@keyframes v-fade{from{opacity:0;transform:scale(1.04)}}
 }`;
 
   // main.ts
@@ -1120,8 +1125,16 @@ ${link(e.href)}`.trim() }).toString();
     save("faces", Object.fromEntries(keep));
     return s;
   }
-  function photo(src, box, bib, who) {
-    const plate = () => el("div", { class: "v-bib d", "aria-hidden": "true" }, bib);
+  // Ohne Foto: Avatar mit Initialen, eingefärbt nach Team (sonst nach Namen), mit Trikot-Streifen
+  var hue = (t) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  function avatar(p) {
+    const ini = typeof p === "string" ? p : `${(p.first || "").trim().charAt(0)}${(p.last || "").trim().charAt(0)}`;
+    const team = typeof p === "string" ? "" : clean(p.team);
+    const key = typeof p === "string" ? p : team || `${p.first} ${p.last}`;
+    return el("div", { class: "v-ava d", "aria-hidden": "true", style: `--h:${hue(key || "?")}` }, el("span", {}, (ini || "?").toUpperCase()), team ? el("small", {}, team) : null);
+  }
+  function photo(src, box, who, href) {
+    const plate = () => avatar(who);
     const pic = (s) => {
       const i = el("img", { class: "v-photo", src: s, alt: "" });
       i.addEventListener("error", () => swap(i, plate()));
@@ -1133,7 +1146,7 @@ ${link(e.href)}`.trim() }).toString();
     }
     const p = plate();
     put(box, p);
-    if (who && kindOf(plainPath(who)) === "rider") faceOf(who).then((s) => {
+    if (href && kindOf(plainPath(href)) === "rider") faceOf(href).then((s) => {
       if (s && p.isConnected) swap(p, pic(s));
     }).catch(() => {
     });
@@ -1148,7 +1161,7 @@ ${link(e.href)}`.trim() }).toString();
       return el("span", { class: "v-dot", style: `--at:${edge.toFixed(1)}%;--i:${i}` }, String(i + 1));
     });
     const box = el("div", { class: "in" }, el("a", { class: "race", href: r.href }, r.race), el("p", { class: "meta" }, [isWomen(r) ? "Frauen" : "", r.cls ? classOf(r.cls).short : "", ago(r.ago)].filter(Boolean).join(", ")), r.sub && el("p", { class: "meta" }, r.sub));
-    photo(r.img, box, "1", a.href);
+    photo(r.img, box, a, a.href);
     put(box, el("a", { class: "who", href: a.href }, el("small", {}, `${flagOf(a.flag)} ${a.first}`.trim()), el("span", { class: "d", lang: "nl" }, a.last)));
     return el("article", { class: "v-win" }, box, el(
       "div",
@@ -1299,7 +1312,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.6";
+  var VERSION = "2.7";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1394,7 +1407,7 @@ ${link(e.href)}`.trim() }).toString();
     if (has) save("known", [{ name: full(p.name), href: base, skills: me }, ...known.filter((k) => k.href !== base)].slice(0, 30));
     const rivals = known.filter((k) => k.href !== base);
     const head = el("div", { class: "v-head" }, p.team && el("a", { class: "team", href: p.teamHref }, p.team), star(base, full(p.name)));
-    photo(p.img, head, (p.name.last[0] || "?").toUpperCase());
+    photo(p.img, head, { ...p.name, team: p.team || "" });
     put(head, el("h1", {}, el("small", {}, `${flagOf(p.name.flag)} ${p.name.first}`.trim()), el("span", { class: "d" }, p.name.last)));
     const hold = el("div", {});
     const draw = (foe) => {
