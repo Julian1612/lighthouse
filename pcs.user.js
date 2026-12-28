@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.4
+// @version      2.5
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -892,6 +892,19 @@ html:not([data-vl=skin]) .v-hint{display:none!important}
 #vl .v-hint button{min-height:46px;padding:0 20px;border-radius:23px;background:var(--ink);color:var(--road);font-weight:650}
 .v-back{padding:30px 20px 0;max-width:760px;margin:0 auto}.v-back button{font:inherit;font-size:16px;color:var(--mute);background:none;border:0;padding:0;min-height:44px;text-decoration:underline;text-underline-offset:3px}`;
 
+  // Bewegung: frisch, aber ruhig. Mit „Bewegung reduzieren“ am iPhone bleibt alles still.
+  var FX = `@media (prefers-reduced-motion:no-preference){
+.vl-bar{animation:vl-bar-in .65s cubic-bezier(.2,1.25,.3,1) both}
+@keyframes vl-bar-in{from{transform:translate(-50%,150%);opacity:0}}
+.vl-bar :is(a,button){transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s,color .2s}
+.vl-bar :is(a,button):active{transform:scale(.9);background:color-mix(in srgb,currentColor 15%,transparent)}
+#vl button,.vl-sheet button{transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+#vl button:active:not(:disabled),.vl-sheet button:active{transform:scale(.95)}
+#vl a.v-win{transition:transform .2s cubic-bezier(.3,1.4,.5,1)}#vl a.v-win:active{transform:scale(.985)}
+.v-star.v-burst{animation:v-pop .55s cubic-bezier(.3,1.8,.5,1)}
+@keyframes v-pop{35%{transform:scale(.65)}70%{transform:scale(1.3) rotate(12deg)}}
+}`;
+
   // main.ts
   var rawInsert = Node.prototype.insertBefore;
   var rawRemove = Node.prototype.removeChild;
@@ -1081,6 +1094,9 @@ ${link(e.href)}`.trim() }).toString();
       else s[key] = name;
       save("stars", s);
       paint();
+      b.classList.remove("v-burst");
+      void b.offsetWidth;
+      b.classList.add("v-burst");
       after2?.(!!s[key]);
     });
     paint();
@@ -1259,7 +1275,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.4";
+  var VERSION = "2.5";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1732,7 +1748,7 @@ ${link(e.href)}`.trim() }).toString();
   var dressed = false;
   function dress() {
     if (dressed && getComputedStyle(root()).getPropertyValue("--road")) return;
-    style(GUARD + CSS + SKIN);
+    style(GUARD + CSS + SKIN + FX);
     dressed = true;
   }
   function mount(kids) {

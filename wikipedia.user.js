@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      2.1
+// @version      2.2
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -498,6 +498,30 @@
   .sog-ticket .sog-art svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
   .sog-ticket > span:last-child{align-self:center;min-width:0;padding:16px 20px;font-size:21px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
   .sog-ticket small{display:block;margin-top:5px;font-size:16px;font-weight:400;line-height:1.35;color:var(--sog-soft)}
+  /* ── Bewegung: frisch, aber ruhig. Wer am iPhone „Bewegung reduzieren“ eingestellt hat, sieht nichts davon. ── */
+  .sog-ui button.sog-save{position:relative}
+  @media (prefers-reduced-motion:no-preference){
+    .sog-ui button,.sog-ui a.sog-main,.sog-ui a.sog-alt,.sog-ui a.sog-go{transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s,color .2s,opacity .3s}
+    .sog-ui :is(button:not(.sog-ticket,.sog-issue,.sog-cover):not(:disabled),a.sog-main,a.sog-alt,a.sog-go):active{transform:scale(.95)}
+    .sog-bar{animation:sog-bar-in .65s cubic-bezier(.2,1.25,.3,1) both}
+    @keyframes sog-bar-in{from{transform:translateY(150%);opacity:0}}
+    .sog-ui.sog-bar button{border-radius:24px}
+    .sog-ui.sog-bar button:active:not(:disabled){background:color-mix(in srgb,currentColor 15%,transparent);transform:scale(.9)}
+    .sog-burst svg{animation:sog-pop .5s cubic-bezier(.3,1.8,.5,1)}
+    @keyframes sog-pop{35%{transform:scale(.7)}}
+    .sog-burst.sog-share svg{animation:sog-lift .5s cubic-bezier(.3,1.6,.5,1)}
+    @keyframes sog-lift{40%{transform:translateY(-5px)}}
+    .sog-burst[aria-pressed="true"]::after{content:'';position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid currentColor;pointer-events:none;animation:sog-ring .6s ease-out forwards}
+    @keyframes sog-ring{from{transform:scale(.4);opacity:.9}to{transform:scale(1.6);opacity:0}}
+    .sog-ticket .sog-art svg,.sog-ticket > svg{transition:transform .5s cubic-bezier(.2,1.4,.4,1)}
+    .sog-ticket:active .sog-art svg{transform:scale(1.14) rotate(-7deg)}
+    .sog-ticket:active > svg{transform:scale(1.06)}
+    
+    @supports (animation-timeline:view()){
+      .sog-room :is(.sog-news,.sog-show,.sog-card,.sog-keep,.sog-hit){animation:sog-reveal linear both;animation-timeline:view();animation-range:entry 0% entry 35%}
+      @keyframes sog-reveal{from{opacity:0;transform:translateY(24px) scale(.97)}}
+    }
+  }
   `;
   // Wikipedia könnte eingefügte Stile verbieten, dann greift der zweite Weg
   const styled = () => getComputedStyle(document.documentElement).getPropertyValue('--sog-ok').trim() === '1';
@@ -876,6 +900,7 @@
   // ───────────── Merkliste und Gelesenes ─────────────
   const list = () => load('list', []);
   // Dasselbe Lesezeichen wie in Zeitung und Programm: leer heißt nicht vorgemerkt, gefüllt heißt vorgemerkt
+  const burst = (b) => { b.classList.remove('sog-burst'); void b.offsetWidth; b.classList.add('sog-burst'); setTimeout(() => b.classList.remove('sog-burst'), 700); };
   function saveButton(t, after, keep = {}) {
     const ns = 'http://www.w3.org/2000/svg';
     const s = document.createElementNS(ns, 'svg');
@@ -887,7 +912,7 @@
     const b = el('button', { type: 'button', className: 'sog-save' }, s);
     const paint = () => { const on = onList(t); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? `${t} ist vorgemerkt, antippen zum Entfernen` : `${t} vormerken`); };
     paint();
-    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleList({ ...keep, t }, () => { paint(); after?.(); updateBar(); }); });
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); burst(b); toggleList({ ...keep, t }, () => { paint(); after?.(); updateBar(); }); });
     return b;
   }
   // Teilen: das gewohnte iPhone-Symbol, ruft navigator.share direkt im Tipp auf, sonst Link kopieren
@@ -905,7 +930,7 @@
     const copied = () => { b.setAttribute('aria-label', 'Link kopiert'); box.setAttribute('d', 'M5.500 12.500 10 17l8.500-9'); arrow.setAttribute('d', ''); setTimeout(() => { b.setAttribute('aria-label', 'Teilen'); box.setAttribute('d', 'M8.500 9.500H7.300A2.300 2.300 0 0 0 5 11.800v6.900A2.300 2.300 0 0 0 7.300 21h9.400A2.300 2.300 0 0 0 19 18.700v-6.900a2.300 2.300 0 0 0-2.300-2.300h-1.200'); arrow.setAttribute('d', 'M12 14.500V2.800M8.300 6.400 12 2.700l3.700 3.700'); }, 1600); };
     const copy = () => navigator.clipboard?.writeText(url).then(copied, () => {});
     b.addEventListener('click', (e) => {
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault(); e.stopPropagation(); burst(b);
       if (typeof navigator.share !== 'function') { copy(); return; }
       navigator.share({ title, url }).catch((err) => { if (err?.name !== 'AbortError') copy(); });
     });
@@ -1333,7 +1358,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '2.1';
+  const VERSION = '2.2';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
