@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.2
+// @version      2.3
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -590,6 +590,7 @@
       }
     };
     walk(root2);
+    if (!out.length && root2 !== doc.body) walk(doc.querySelector(".content,.wrapper") || doc.body);
     return out.filter((b, i) => b.k !== "title" || out[i + 1] && out[i + 1].k !== "title");
   }
 
@@ -883,6 +884,10 @@ html[data-vl=skin] .selectNav form{float:none!important;margin:0!important}
 html[data-vl=skin] .selectNav select{width:100%!important;max-width:none!important;min-height:52px!important;border-radius:14px!important;border:1.5px solid var(--line)!important;background:var(--card)!important;color:var(--ink)!important;padding:0 14px!important;font-family:system-ui,-apple-system,sans-serif!important}
 html[data-vl=skin] .selectNav>a,html[data-vl=skin] .selectNav .desk{display:none!important}
 html:not([data-vl=skin]) .v-back{display:none!important}
+html:not([data-vl=skin]) .v-hint{display:none!important}
+.v-hint{margin:6px 20px 18px;padding:16px 18px;border-radius:18px;background:var(--card);border:1.5px solid var(--line)}
+#vl .v-hint b{display:block;font-size:18px;font-weight:750}#vl .v-hint p{margin:4px 0 12px;color:var(--mute);font-size:16px}
+#vl .v-hint button{min-height:46px;padding:0 20px;border-radius:23px;background:var(--ink);color:var(--road);font-weight:650}
 .v-back{padding:30px 20px 0;max-width:760px;margin:0 auto}.v-back button{font:inherit;font-size:16px;color:var(--mute);background:none;border:0;padding:0;min-height:44px;text-decoration:underline;text-underline-offset:3px}`;
 
   // main.ts
@@ -1252,7 +1257,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.2";
+  var VERSION = "2.3";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1726,12 +1731,21 @@ ${link(e.href)}`.trim() }).toString();
     mark();
     shownOnce = true;
   }
+  function unknownHint() {
+    const say = el("p", {}, "Schick mir die Adresse, dann baue ich sie in die neue Ansicht ein.");
+    const copy = () => navigator.clipboard?.writeText(location.href).then(() => { say.textContent = "Adresse kopiert."; }, () => {});
+    return el("div", { class: "v-hint" }, el("b", {}, "Diese Seite kenne ich noch nicht"), say,
+      el("button", { type: "button", click: () => {
+        if (typeof navigator.share !== "function") { copy(); return; }
+        navigator.share({ title: document.title, url: location.href }).catch((e) => { if (e?.name !== "AbortError") copy(); });
+      } }, "Adresse teilen"));
+  }
   function skin() {
     clear();
     dress();
     lens();
     const title = part("Titel", () => pageTitle(document));
-    putFirst(document.body, el("div", { id: "vl", class: "lite" }, topBar(), title && el("div", { class: "v-title" }, el("h1", { class: "d" }, title)), part("Reiter", () => chips("Mehr dazu", readNav(document)))));
+    putFirst(document.body, el("div", { id: "vl", class: "lite" }, topBar(), title && el("div", { class: "v-title" }, el("h1", { class: "d" }, title)), unknownHint(), part("Reiter", () => chips("Mehr dazu", readNav(document)))));
     put(document.body, bar());
     if (!document.querySelector(".v-back")) put(document.body, el("div", { class: "v-back" }, original()));
     reveal("skin");
