@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.2
+// @version      1.3
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -31,7 +31,7 @@
     try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* egal */ }
   };
   const CFG0 = {
-    start: 'abos', ads: true, shorts: true, related: true, endscreen: true, autoplay: true, comments: true, previews: true, explore: true, badge: true,
+    start: 'abos', ads: true, shorts: true, related: true, endscreen: true, autoplay: true, comments: true, previews: true, explore: true, badge: true, guide: true, shelves: true, endless: true,
     calm: false, cols: 4, pause: 30, limit: 0, theme: 'auto', accent: '', font: 'app', nightFrom: 19,
   };
   let cfg = { ...CFG0, ...load('cfg', {}) };
@@ -65,6 +65,7 @@
   const TV = ['M3.500 6.500h17v11h-17z', 'M8.500 21h7', 'M12 17.500V21'];
   const CLOCKI = ['M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17Z', 'M12 7.500V12l3 2'];
   const LISTI = ['M4 6.500h16', 'M4 12h16', 'M4 17.500h10'];
+  const HISTORY = ['M4.500 12a7.500 7.500 0 1 0 2.200-5.300', 'M4.500 4.500v3.800h3.800', 'M12 8v4l2.800 1.800'];
   const PEOPLE = ['M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 1 0 0 7Z', 'M2.500 20c.6-3.500 3.200-5.500 6.500-5.500s5.900 2 6.500 5.500', 'M16 4.500a3 3 0 0 1 0 6', 'M18 14.700c2 .7 3.200 2.400 3.500 5.300'];
   const root = () => document.documentElement;
   const mins = (s) => Math.floor(s / 60);
@@ -148,12 +149,37 @@
   html[data-yd-shorts] :is(ytd-rich-section-renderer,grid-shelf-view-model,ytd-shelf-renderer):has(:is(ytd-rich-shelf-renderer[is-shorts],ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,a[href^="/shorts/"])),
   html[data-yd-shorts] :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer):has(a[href^="/shorts/"]),
   html[data-yd-shorts] ytd-guide-entry-renderer:has(a[title="Shorts"]),
+  html[data-yd-shorts] :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer):has(a[href^="/shorts"]),
   html[data-yd-shorts] :is(yt-tab-shape[tab-title="Shorts"],yt-chip-cloud-chip-renderer:has([title="Shorts"])){display:none!important}
+  html[data-yd-shorts] [data-yd-short]{display:none!important}
   html[data-yd-related] ytd-watch-flexy #related{display:none!important}
   html[data-yd-endscreen] :is(.ytp-ce-element,.html5-endscreen,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-fullscreen-grid,.ytp-fullscreen-grid-peeking,.ytp-suggestion-set,.ytp-cards-teaser,.ytp-pause-overlay){display:none!important}
   html[data-yd-comments]:not([data-yd-open-comments]) ytd-watch-flexy #comments{display:none!important}
   html[data-yd-previews] :is(ytd-video-preview,#video-preview,ytd-moving-thumbnail-renderer,#mouseover-overlay,ytd-thumbnail-overlay-loading-preview-renderer){display:none!important}
   html[data-yd-explore] ytd-guide-section-renderer[data-yd-gone]{display:none!important}
+  /* Statt YouTubes Seitenleiste: volle Breite, das Menü zeigt nur deine Wege */
+  html[data-yd-guide] :is(tp-yt-app-drawer#guide,ytd-mini-guide-renderer,#guide-wrapper){display:none!important}
+  html[data-yd-guide] ytd-app{--ytd-persistent-guide-width:0px!important;--ytd-mini-guide-width:0px!important;--app-drawer-width:0px!important}
+  html[data-yd-guide] ytd-page-manager{margin-left:0!important}
+  /* Suche ohne Einschübe wie „Relevanteste“, „Für dich“, „Neueste von …“ */
+  html[data-yd-shelves] ytd-search :is(ytd-shelf-renderer,grid-shelf-view-model,ytd-horizontal-card-list-renderer,ytd-reel-shelf-renderer,ytd-rich-shelf-renderer),
+  html[data-yd-shelves] ytd-search ytd-rich-section-renderer:has(:is(ytd-rich-shelf-renderer,grid-shelf-view-model,ytd-shelf-renderer)),
+  html[data-yd-shelves] ytd-search ytd-item-section-renderer:has(> #contents > :is(ytd-shelf-renderer,grid-shelf-view-model):only-child){display:none!important}
+  /* Abos: nur der zeitliche Feed, ohne „Neueste“- und „Relevanteste“-Regale */
+  html[data-yd-shelves][data-yd-feedok] ytd-browse[page-subtype="subscriptions"] ytd-rich-section-renderer:has(:is(ytd-rich-shelf-renderer,grid-shelf-view-model,ytd-shelf-renderer)){display:none!important}
+  /* Kein endloses Scrollen: Nachschub erst auf Klick */
+  html[data-yd-endless] :is(ytd-browse,ytd-search) ytd-continuation-item-renderer:not([data-yd-go]){display:none!important}
+  .yd-more{display:block;flex:0 0 100%;grid-column:1/-1;width:min(560px,calc(100% - 32px));min-height:60px;margin:28px auto 40px;border:0;border-radius:18px;background:var(--sog-card);color:var(--sog-ink);font-size:17px!important;font-weight:600;cursor:pointer;transition:transform .15s}
+  .yd-more small{display:block;font-size:14px;font-weight:400;color:var(--sog-soft)}
+  .yd-more:hover{background:color-mix(in srgb,var(--sog-ink) 6%,var(--sog-card))}
+  .yd-more:active{transform:scale(.985)}
+  html:not([data-yd-endless]) .yd-more{display:none}
+  .yd-veil.yd-left{place-items:stretch start;padding:0}
+  .yd-veil.yd-left .yd-sheet{width:min(360px,100vw);height:100vh;max-height:none;border-radius:0 28px 28px 0;padding:30px 22px;animation:yd-slide .35s cubic-bezier(.2,.8,.2,1) both}
+  .yd-left h2{font-family:${BIG}!important;font-size:40px;font-weight:700;letter-spacing:-.02em;margin:6px 0 18px}
+  .yd-left .yd-tickets{grid-template-columns:1fr}
+  .yd-left .yd-tickets a{min-height:68px;font-size:18px}
+  @keyframes yd-slide{from{transform:translateX(-100%)}}
   html[data-yd-badge] ytd-notification-topbar-button-renderer :is(.yt-spec-icon-badge-shape__badge,#notification-count){display:none!important}
   html[data-yd-start="ruhig"][data-yd-page="home"] ytd-browse[page-subtype="home"]{display:none!important}
   html:not([data-yd-start="ruhig"]) .yd-home,html:not([data-yd-page="home"]) .yd-home{display:none!important}
@@ -256,7 +282,7 @@
   }
 
   // ---------- Einstellungen anwenden ----------
-  const FLAGS = ['ads', 'shorts', 'related', 'endscreen', 'comments', 'previews', 'explore', 'badge', 'calm'];
+  const FLAGS = ['ads', 'shorts', 'related', 'endscreen', 'comments', 'previews', 'explore', 'badge', 'calm', 'guide', 'shelves', 'endless'];
   function apply() {
     const h = root();
     if (!h) return;
@@ -301,6 +327,12 @@
       if (GONE.test(t) || /^(Trends|Trending|Erkunden|Explore)$/i.test(first)) s.setAttribute('data-yd-gone', '');
     }
     root().toggleAttribute('data-yd-theater', !!document.querySelector('ytd-watch-flexy[theater]'));
+    moreButtons();
+    if (cfg.shorts) for (const c of document.querySelectorAll('yt-chip-cloud-chip-renderer,chip-view-model,yt-chip-view-model,chip-shape')) {
+      if (c.textContent.trim() === 'Shorts') (c.closest('yt-chip-cloud-chip-renderer,chip-view-model,yt-chip-view-model') || c).setAttribute('data-yd-short', '');
+    }
+    // Nur wenn darunter wirklich der normale Feed steht, sonst bleibt die Seite leer
+    root().toggleAttribute('data-yd-feedok', !!document.querySelector('ytd-browse[page-subtype="subscriptions"]:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer'));
     if (pageOf() !== 'watch') return;
     if (cfg.autoplay) {
       const t = document.querySelector('.ytp-autonav-toggle-button[aria-checked="true"]');
@@ -317,6 +349,34 @@
         el('p', {}, 'Was als Nächstes kommt, entscheidest du.'),
         el('nav', {}, ticket('/feed/subscriptions', TV, 'Deine Abos'), ticket('/playlist?list=WL', CLOCKI, 'Später ansehen'))), side.firstChild);
     }
+  }
+  function moreButtons() {
+    for (const b of document.querySelectorAll('.yd-more')) {
+      const n = b.nextElementSibling;
+      if (!n || n.tagName !== 'YTD-CONTINUATION-ITEM-RENDERER' || n.hasAttribute('data-yd-go')) b.remove();
+    }
+    if (!cfg.endless) return;
+    for (const c of document.querySelectorAll(':is(ytd-browse,ytd-search) ytd-continuation-item-renderer:not([data-yd-go])')) {
+      if (c.previousElementSibling && c.previousElementSibling.classList.contains('yd-more')) continue;
+      const b = el('button', { type: 'button', className: 'yd-more yd-ui', onclick: () => { c.setAttribute('data-yd-go', ''); b.remove(); } },
+        'Weitere Videos zeigen', el('small', {}, 'Hier ist erst mal Schluss. Mehr nur, wenn du willst.'));
+      c.parentNode.insertBefore(b, c);
+    }
+  }
+  // Das Menü links: nur deine Wege, kein Erkunden
+  function ways() {
+    closeLayer();
+    const sheet = el('div', { className: 'yd-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Wege' },
+      el('p', { className: 'yd-kicker' }, dateLine()),
+      el('h2', {}, 'Wohin?'),
+      el('nav', { className: 'yd-tickets' },
+        ticket('/feed/subscriptions', TV, 'Deine Abos', 'Neues von deinen Kanälen'),
+        ticket('/playlist?list=WL', CLOCKI, 'Später ansehen'),
+        ticket('/feed/playlists', LISTI, 'Playlists'),
+        ticket('/feed/history', HISTORY, 'Verlauf', 'Was du schon gesehen hast'),
+        ticket('/feed/channels', PEOPLE, 'Kanäle', 'Alle deine Abos')));
+    layer = el('div', { className: 'yd-veil yd-ui yd-left', onclick: (e) => { if (e.target === layer) closeLayer(); } }, sheet);
+    document.body.appendChild(layer);
   }
   const ticket = (href, ic, title, sub) => el('a', { href }, icon(ic), el('span', {}, title, sub ? el('small', {}, sub) : null));
 
@@ -350,7 +410,7 @@
           ticket('/feed/channels', PEOPLE, 'Kanäle', 'Alle deine Abos'))));
       document.body.appendChild(homeBox);
     }
-    const guide = document.querySelector('tp-yt-app-drawer#guide[opened]') ? 240 : document.querySelector('ytd-mini-guide-renderer[visible], ytd-mini-guide-renderer:not([hidden])') ? 72 : 0;
+    const guide = cfg.guide ? 0 : document.querySelector('tp-yt-app-drawer#guide[opened]') ? 240 : document.querySelector('ytd-mini-guide-renderer[visible], ytd-mini-guide-renderer:not([hidden])') ? 72 : 0;
     homeBox.style.setProperty('--yd-guide', guide + 'px');
   }
 
@@ -463,7 +523,10 @@
         sw('endscreen', 'Kein Endbildschirm', 'Keine Kacheln und Karten im Video'),
         sw('comments', 'Kommentare erst auf Klick'),
         sw('previews', 'Keine Vorschau beim Drüberfahren'),
-        sw('explore', 'Erkunden und Trends ausblenden', 'In der Seitenleiste links'),
+        sw('guide', 'Ruhiges Menü statt Seitenleiste', 'Volle Breite, das Menü zeigt nur deine Wege'),
+        sw('shelves', 'Keine Einschübe in der Suche', 'Kein „Relevanteste“, „Für dich“, „Mehr anzeigen“'),
+        sw('endless', 'Kein endloses Scrollen', 'Weitere Videos erst auf Klick'),
+        sw('explore', 'Erkunden und Trends ausblenden', 'Falls du YouTubes Seitenleiste nutzt'),
         sw('badge', 'Keine Zahl an der Glocke')),
       group('Zeit',
         step('pause', 'Atempause alle', 5, 0, 120, 'Min.', 'Erinnert dich nach so viel Zeit am Stück'),
@@ -494,6 +557,12 @@
     document.addEventListener('fullscreenchange', () => root().toggleAttribute('data-yd-full', !!document.fullscreenElement));
     // Das YouTube-Logo führt sonst in den Empfehlungs-Feed
     document.addEventListener('click', (e) => {
+      if (cfg.guide && e.target.closest && e.target.closest('#guide-button, ytd-masthead #guide-icon')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (layer) closeLayer(); else ways();
+        return;
+      }
       const a = e.target.closest && e.target.closest('a#logo, ytd-topbar-logo-renderer a, ytd-guide-entry-renderer a[href="/"], ytd-mini-guide-entry-renderer a[href="/"]');
       if (!a || cfg.start !== 'abos' || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
