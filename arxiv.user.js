@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.4
+// @version      1.5
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -79,7 +79,7 @@
 
   // ───────────── Speicher: fest in Tampermonkey, kurzlebiges im Browser ─────────────
   const KEY = 'arxivSog.';
-  const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking']);
+  const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking', 'look']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -375,7 +375,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.4';
+  const VERSION = '1.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -392,6 +392,158 @@
       try { const v = await latest(); if (newer(v, VERSION)) { note.textContent = `Fassung ${v} wird geöffnet`; install(); } else note.textContent = `Du hast schon die neueste, ${VERSION}`; } catch { note.textContent = 'Gerade nicht erreichbar, versuch es gleich noch mal'; }
     } }, 'Neueste Fassung holen', note);
   }
+  // ───────────── Darstellung und Einstellungsseite: in allen Apps gleich ─────────────
+  // Textgröße, Theme, Akzentfarbe, Schrift, Kontrast und Bewegung gelten für die ganze App und bleiben gespeichert.
+  const LOOK0 = { size: 0, theme: 'auto', accent: '', font: 'app', contrast: false, calm: false, dim: true };
+  const ACCENTS = [['', 'Wie die App', ''], ['moos', 'Moos', '#3f6b52'], ['ozean', 'Ozean', '#2a6496'], ['pflaume', 'Pflaume', '#7d4a7b'], ['ziegel', 'Ziegel', '#b0532c'], ['graphit', 'Graphit', '#45494e']];
+  const look = () => ({ ...LOOK0, ...(load('look', {}) || {}) });
+  const darkWanted = (auto) => { const t = look().theme; return t === 'hell' ? false : t === 'dunkel' ? true : t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : auto; };
+  function applyLook() {
+    const l = look();
+    const r = document.documentElement;
+    if (!r) return;
+    const set = (k, v) => { if (v === null || v === false || v === '') { if (r.hasAttribute(k)) r.removeAttribute(k); } else if (r.getAttribute(k) !== String(v)) r.setAttribute(k, String(v)); };
+    set('data-sog-size', l.size || null);
+    set('data-sog-theme', l.theme);
+    set('data-sog-accent', l.accent || null);
+    set('data-sog-font', l.font === 'app' ? null : l.font);
+    set('data-sog-contrast', l.contrast ? 'an' : null);
+    set('data-sog-calm', l.calm ? 'an' : null);
+  }
+  // Abschnitt „Darstellung“ für die Einstellungen. changed() lässt die App ihre Farben neu berechnen.
+  function lookSection(changed, opts = {}) {
+    const put = (x) => { save('look', { ...look(), ...x }); applyLook(); changed?.(); };
+    const seg = (label, key, options) => {
+      const box = el('div', { className: 'sog-seg', role: 'group', 'aria-label': label });
+      const paint = () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(look()[key]))); };
+      for (const [v, text] of options) box.append(el('button', { type: 'button', 'data-v': String(v), onclick: () => { put({ [key]: typeof LOOK0[key] === 'number' ? Number(v) : v }); paint(); } }, text));
+      paint();
+      return el('div', { className: 'sog-row sog-stack' }, el('span', {}, label), box);
+    };
+    const swatches = el('div', { className: 'sog-swatches', role: 'group', 'aria-label': 'Akzentfarbe' });
+    const paintSw = () => { for (const b of swatches.children) b.setAttribute('aria-pressed', String(b.dataset.v === look().accent)); };
+    for (const [v, name, color] of ACCENTS) {
+      const b = el('button', { type: 'button', 'data-v': v, 'aria-label': name, title: name, onclick: () => { put({ accent: v }); paintSw(); } });
+      if (color) b.style.setProperty('--c', color); else b.classList.add('sog-sw-app');
+      swatches.append(b);
+    }
+    paintSw();
+    const flip = (label, key, hint) => {
+      const b = el('button', { type: 'button', 'aria-label': label, 'aria-pressed': String(!!look()[key]), onclick: () => { put({ [key]: !look()[key] }); b.setAttribute('aria-pressed', String(!!look()[key])); } }, look()[key] ? 'An' : 'Aus');
+      return el('div', { className: 'sog-row' }, el('span', {}, label, hint ? el('small', {}, hint) : ''), b);
+    };
+    return [el('h3', {}, 'Darstellung'),
+      seg('Textgröße', 'size', [[0, 'Normal'], [1, 'Groß'], [2, 'Sehr groß']]),
+      seg('Farben', 'theme', [['auto', opts.autoLabel || 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]),
+      el('div', { className: 'sog-row sog-stack' }, el('span', {}, 'Akzentfarbe'), swatches),
+      seg('Schrift', 'font', [['app', 'Standard'], ['schlicht', 'Schlicht'], ['buch', 'Buch']]),
+      flip('Mehr Kontrast', 'contrast', 'Graue Schrift wird dunkler, Linien deutlicher'),
+      flip('Weniger Bewegung', 'calm', 'Keine Animationen'),
+      ...(opts.dim ? [flip('Abends dunkler werden', 'dim', 'Das Licht wird mit der Zeit schwächer')] : [])];
+  }
+  // Ordnet eine Einstellungsseite in Gruppen: Überschrift, darunter eine Karte mit Zeilen. „Fertig“ bleibt unten stehen.
+  function tidySettings(lay) {
+    const box = lay?.querySelector('.sog-box');
+    if (!box) return;
+    box.classList.add('sog-settings');
+    const kids = [...box.children];
+    const done = kids.reverse().find((n) => n.matches('button.sog-main'));
+    kids.reverse();
+    let card = null;
+    let lead = null;
+    const leads = {};
+    const out = [];
+    const fresh = [];
+    for (const n of kids) {
+      if (n === done) continue;
+      if (n.matches('h2')) { out.push(n); continue; }
+      if (n.matches('h3')) {
+        if (!n.textContent.trim()) { card = null; continue; }
+        const sec = el('section', { className: 'sog-set' }, n);
+        card = el('div', { className: 'sog-group' });
+        sec.append(card);
+        out.push(sec);
+        continue;
+      }
+      if (n.matches('.sog-fresh, .sog-fresh *')) { out.push(n); continue; }
+      if (n.matches('button') && /Neueste Fassung/.test(n.textContent)) { fresh.push(n); continue; }
+      if (!card) {
+        // Alles vor der ersten Überschrift: Knöpfe kommen in „Mehr“, Zahlenregler in „Rhythmus“
+        const name = n.matches('.sog-row') ? 'Rhythmus' : 'Mehr';
+        if (!lead || lead.name !== name) { const c = el('div', { className: 'sog-group' }); lead = { name, card: c }; const sec = el('section', { className: 'sog-set' }, el('h3', {}, name), c); leads[name] = sec; out.push(sec); }
+        lead.card.append(n);
+        continue;
+      }
+      card.append(n);
+    }
+    // Regler zuerst, Verweise danach
+    if (leads.Rhythmus && leads.Mehr && out.indexOf(leads.Mehr) < out.indexOf(leads.Rhythmus)) { out.splice(out.indexOf(leads.Rhythmus), 1); out.splice(out.indexOf(leads.Mehr), 0, leads.Rhythmus); }
+    // „Neueste Fassung holen“ gehört ans Ende, zu „Über“
+    const rest = out;
+    if (fresh.length) rest.push(el('section', { className: 'sog-set' }, el('h3', {}, 'Über diese App'), el('div', { className: 'sog-group' }, ...fresh)));
+    for (const s of rest) for (const c of s.querySelectorAll?.('.sog-group') || []) if (!c.children.length) s.remove();
+    if (done) rest.push(el('div', { className: 'sog-done' }, done));
+    box.replaceChildren(...rest);
+  }
+  const LOOK_CSS = `
+  html[data-sog-size="1"] :is(.sog-room,.sog-layer) > .sog-box{zoom:1.15}
+  html[data-sog-size="2"] :is(.sog-room,.sog-layer) > .sog-box{zoom:1.3}
+  html[data-sog-size="1"] .sog-bar{zoom:1.06}
+  html[data-sog-size="2"] .sog-bar{zoom:1.12}
+  ${ACCENTS.filter((a) => a[2]).map(([v, , c]) => `html[data-sog-accent="${v}"]{--sog-accent:${c}!important;--sog-on-accent:#ffffff!important;--sog-link:${c}!important}html[data-sog-accent="${v}"]:is([data-sog-night="1"],[data-sog-dark]){--sog-link:color-mix(in srgb,${c} 55%,#fff)!important}`).join('\n  ')}
+  html[data-sog-font="schlicht"] .sog-ui,html[data-sog-font="schlicht"] .sog-ui *{font-family:system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif!important}
+  html[data-sog-font="buch"] .sog-ui,html[data-sog-font="buch"] .sog-ui *{font-family:Charter,'Iowan Old Style',Georgia,serif!important}
+  html[data-sog-contrast]{--sog-soft:var(--sog-ink)!important;--sog-line:color-mix(in srgb,var(--sog-ink) 40%,transparent)!important}
+  html[data-sog-calm] .sog-ui,html[data-sog-calm] .sog-ui *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  /* Einstellungen: Gruppen mit Überschrift und Karte */
+  .sog-settings{text-align:left!important}
+  .sog-settings > h2{text-align:left!important;margin-bottom:6px!important}
+  .sog-set{margin:26px 0 0}
+  .sog-set > h3{margin:0 0 8px 14px!important;padding:0!important;font-size:13px!important;line-height:1.3!important;letter-spacing:.07em!important;text-transform:uppercase!important;font-weight:600!important;color:var(--sog-soft)!important;text-align:left!important;border:0!important}
+  .sog-group{background:var(--sog-card);border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--sog-line) 70%,transparent)}
+  .sog-group > *{margin:0!important;border-radius:0!important;box-shadow:none!important}
+  .sog-settings .sog-group > :is(select,input[type="text"],input[type="search"]){width:calc(100% - 32px)!important;margin:12px 16px!important;border-radius:12px!important}
+  .sog-settings .sog-group > .sog-chips{padding:12px 16px!important;margin:0!important}
+  .sog-group > * + *{border-top:1px solid var(--sog-line)!important}
+  .sog-group .sog-row{min-height:58px;padding:10px 16px!important;border-bottom:0!important;gap:12px;text-align:left}
+  .sog-group .sog-row > span{display:flex;flex-direction:column;gap:2px;font-size:17px}
+  .sog-group .sog-row > span small{font-size:14px;color:var(--sog-soft);line-height:1.35}
+  .sog-group .sog-row.sog-stack{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px!important}
+  .sog-group > p,.sog-group > .sog-count{padding:14px 16px!important;font-size:16px!important;line-height:1.45!important;color:var(--sog-soft)!important;text-align:left!important}
+  .sog-group > :is(button.sog-alt,button.sog-main){display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;width:100%!important;min-height:56px!important;padding:10px 40px 10px 16px!important;border:0!important;background:transparent!important;color:var(--sog-ink)!important;text-align:left!important;font-size:17px!important;font-weight:500!important;position:relative}
+  .sog-group > :is(button.sog-alt,button.sog-main)::after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-52%);font-size:24px;color:var(--sog-soft)}
+  .sog-group > :is(button.sog-alt,button.sog-main) small{font-size:14px!important;color:var(--sog-soft)!important;opacity:1!important}
+  .sog-group label{display:flex;flex-direction:column;gap:8px;padding:12px 16px;font-size:15px;color:var(--sog-soft);text-align:left}
+  .sog-group :is(input[type="text"],input[type="search"],select){box-sizing:border-box;width:100%;height:48px!important;min-height:48px!important;margin:0!important;padding:0 14px!important;border-radius:12px!important;border:1px solid var(--sog-line)!important;background:var(--sog-paper)!important;color:var(--sog-ink)!important;font-size:17px!important}
+  .sog-group > select{width:calc(100% - 32px)!important;margin:12px 16px!important}
+  .sog-group form{display:flex!important;gap:8px!important;align-items:center;padding:12px 16px!important;flex-direction:row!important}
+  .sog-group form input{flex:1;min-width:0}
+  .sog-settings .sog-group form{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;align-items:center!important}
+  .sog-settings .sog-group form > input{width:100%!important;min-width:0!important}
+  .sog-settings .sog-group form > button{position:static!important;width:auto!important;min-width:0!important;height:48px!important;min-height:48px!important;margin:0!important;padding:0 16px!important;border-radius:12px!important;border:0!important;background:var(--sog-accent)!important;color:var(--sog-on-accent,#fff)!important;font-size:16px!important;font-weight:600!important;box-shadow:none!important}
+  .sog-group form button{flex:none;height:48px!important;min-height:48px!important;padding:0 16px!important;border-radius:12px!important;border:0!important;background:var(--sog-accent)!important;color:var(--sog-on-accent,#fff)!important;font-size:16px!important;font-weight:600!important}
+  .sog-group .sog-step{gap:6px}
+  .sog-group .sog-step button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 8%,transparent)!important;color:var(--sog-ink)!important;font-size:22px!important}
+  .sog-group .sog-step output{min-width:70px;text-align:center;font-weight:600;font-size:16px}
+  .sog-group :is(.sog-row,.sog-pair) > button:not([aria-pressed]){min-height:38px!important;padding:0 14px!important;border-radius:19px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 8%,transparent)!important;color:var(--sog-ink)!important;font-size:15px!important;font-weight:600}
+  /* Schalter: jeder Knopf mit an/aus in einer Zeile */
+  .sog-group .sog-row > button[aria-pressed]{flex:none;position:relative;width:52px!important;min-width:52px!important;height:32px!important;min-height:32px!important;padding:0!important;border:0!important;border-radius:16px!important;background:color-mix(in srgb,var(--sog-ink) 22%,transparent)!important;font-size:0!important;color:transparent!important;transition:background .2s}
+  .sog-group .sog-row > button[aria-pressed]::after{content:'';position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+  .sog-group .sog-row > button[aria-pressed="true"]{background:var(--sog-accent)!important}
+  .sog-group .sog-row > button[aria-pressed="true"]::after{transform:translateX(20px)}
+  /* Auswahl in Stufen */
+  .sog-seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--sog-ink) 7%,transparent)}
+  .sog-seg button{flex:1;min-width:0;min-height:40px!important;padding:0 6px!important;border:0!important;border-radius:10px!important;background:transparent!important;color:var(--sog-ink)!important;font-size:15px!important;font-weight:500}
+  .sog-seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--sog-ink) 13%,var(--sog-card))!important;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+  .sog-swatches{display:flex;flex-wrap:wrap;gap:12px}
+  .sog-swatches button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:var(--c)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+  .sog-swatches button.sog-sw-app{background:conic-gradient(from 90deg,#3f6b52,#2a6496,#7d4a7b,#b0532c,#3f6b52)!important}
+  .sog-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)!important}
+  .sog-done{position:sticky;bottom:0;margin:24px -4px 0;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sog-paper) 30%)}
+  .sog-done > button{width:100%!important;margin:0!important}
+  html[data-sog-accent] .sog-ui button.sog-main{color:#fff!important}
+  `;
+
   function settings() {
     const chips = FIELDS.map(([k, name, , sign]) => {
       const b = el('button', { type: 'button', className: 'sog-chip', 'aria-pressed': String(myFields().includes(k)) }, `${sign}  ${name}`);
@@ -413,7 +565,9 @@
       el('p', { className: 'sog-count' }, verdicts().length ? `Gelernt aus ${verdicts().length} Daumen. Davon mehr: ${likes.filter((x) => x[1] > 0).slice(0, 6).map((x) => x[0]).join(', ') || 'noch unklar'}.` : 'Noch leer. Tipp bei Papern auf einen Daumen, dann lernt das Seminar mit.'),
       ...(verdicts().length ? [btn('Geschmack vergessen', (e) => { save('liking', []); model = null; e.currentTarget.remove(); })] : []),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : [el('p', {}, 'Noch leer.')]),
+      ...lookSection(paintDark, { autoLabel: 'Wie das Gerät' }),
       el('h3', {}, ''), btn('Fertig', () => { closeLayer(); route(); }, true));
+    tidySettings(layer);
   }
 
   // ───────────── Ansichten ─────────────
@@ -580,7 +734,7 @@
   }, true);
   window.addEventListener('popstate', () => route().catch(giveUp));
   const dark = matchMedia('(prefers-color-scheme: dark)');
-  const paintDark = () => document.documentElement.toggleAttribute('data-sog-dark', dark.matches);
+  const paintDark = () => { applyLook(); document.documentElement.toggleAttribute('data-sog-dark', darkWanted(dark.matches)); };
   dark.addEventListener?.('change', paintDark);
   document.addEventListener('focusin', (e) => { if (e.target.matches?.('.sog-ui input')) document.documentElement.dataset.sogTyping = ''; });
   document.addEventListener('focusout', () => { delete document.documentElement.dataset.sogTyping; });
@@ -715,13 +869,13 @@
 
   // Safari und die Seite selbst werfen beim Laden gern wieder raus, was wir eingehängt haben. Dieser Wächter hängt es zurück, wie bei Reddit und Wikipedia.
   let styleEl = null;
-  try { styleEl = document.createElement('style'); styleEl.id = 'sog-style'; styleEl.textContent = CSS; } catch (e) { trace('Stil-Element ging nicht: ' + (e && e.message)); styleEl = null; }
+  try { styleEl = document.createElement('style'); styleEl.id = 'sog-style'; styleEl.textContent = CSS + LOOK_CSS; } catch (e) { trace('Stil-Element ging nicht: ' + (e && e.message)); styleEl = null; }
   let gmStyled = false;
   function hold() {
     if (styleEl && !styleEl.isConnected) {
       try { (document.head || document.documentElement).appendChild(styleEl); } catch (e) { trace('Stil einhängen ging nicht: ' + (e && e.message)); styleEl = null; }
     }
-    if (!styleEl && !gmStyled && typeof GM_addStyle === 'function') { gmStyled = true; try { GM_addStyle(CSS); trace('Stil über GM_addStyle'); } catch (e) { trace('GM_addStyle ging nicht: ' + (e && e.message)); } }
+    if (!styleEl && !gmStyled && typeof GM_addStyle === 'function') { gmStyled = true; try { GM_addStyle(CSS + LOOK_CSS); trace('Stil über GM_addStyle'); } catch (e) { trace('GM_addStyle ging nicht: ' + (e && e.message)); } }
     if (view.page === 'original') return;
     if (document.documentElement.dataset.sogPage !== view.page) document.documentElement.dataset.sogPage = view.page;
     if (document.body && document.body.style.getPropertyValue('display') !== 'none') document.body.style.setProperty('display', 'none', 'important');

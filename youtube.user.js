@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.5
+// @version      5.6
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -52,7 +52,7 @@
   const SUBS = '/feed/subscriptions';
   const KEY = 'ohneSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm']);
+  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm', 'look']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -117,11 +117,164 @@
     }
     return mix(pole, bg, lo);
   }
+  // ───────────── Darstellung und Einstellungsseite: in allen Apps gleich ─────────────
+  // Textgröße, Theme, Akzentfarbe, Schrift, Kontrast und Bewegung gelten für die ganze App und bleiben gespeichert.
+  const LOOK0 = { size: 0, theme: 'auto', accent: '', font: 'app', contrast: false, calm: false, dim: true };
+  const ACCENTS = [['', 'Wie die App', ''], ['moos', 'Moos', '#3f6b52'], ['ozean', 'Ozean', '#2a6496'], ['pflaume', 'Pflaume', '#7d4a7b'], ['ziegel', 'Ziegel', '#b0532c'], ['graphit', 'Graphit', '#45494e']];
+  const look = () => ({ ...LOOK0, ...(load('look', {}) || {}) });
+  const darkWanted = (auto) => { const t = look().theme; return t === 'hell' ? false : t === 'dunkel' ? true : t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : auto; };
+  function applyLook() {
+    const l = look();
+    const r = document.documentElement;
+    if (!r) return;
+    const set = (k, v) => { if (v === null || v === false || v === '') { if (r.hasAttribute(k)) r.removeAttribute(k); } else if (r.getAttribute(k) !== String(v)) r.setAttribute(k, String(v)); };
+    set('data-sog-size', l.size || null);
+    set('data-sog-theme', l.theme);
+    set('data-sog-accent', l.accent || null);
+    set('data-sog-font', l.font === 'app' ? null : l.font);
+    set('data-sog-contrast', l.contrast ? 'an' : null);
+    set('data-sog-calm', l.calm ? 'an' : null);
+  }
+  // Abschnitt „Darstellung“ für die Einstellungen. changed() lässt die App ihre Farben neu berechnen.
+  function lookSection(changed, opts = {}) {
+    const put = (x) => { save('look', { ...look(), ...x }); applyLook(); changed?.(); };
+    const seg = (label, key, options) => {
+      const box = el('div', { className: 'sog-seg', role: 'group', 'aria-label': label });
+      const paint = () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(look()[key]))); };
+      for (const [v, text] of options) box.append(el('button', { type: 'button', 'data-v': String(v), onclick: () => { put({ [key]: typeof LOOK0[key] === 'number' ? Number(v) : v }); paint(); } }, text));
+      paint();
+      return el('div', { className: 'sog-row sog-stack' }, el('span', {}, label), box);
+    };
+    const swatches = el('div', { className: 'sog-swatches', role: 'group', 'aria-label': 'Akzentfarbe' });
+    const paintSw = () => { for (const b of swatches.children) b.setAttribute('aria-pressed', String(b.dataset.v === look().accent)); };
+    for (const [v, name, color] of ACCENTS) {
+      const b = el('button', { type: 'button', 'data-v': v, 'aria-label': name, title: name, onclick: () => { put({ accent: v }); paintSw(); } });
+      if (color) b.style.setProperty('--c', color); else b.classList.add('sog-sw-app');
+      swatches.append(b);
+    }
+    paintSw();
+    const flip = (label, key, hint) => {
+      const b = el('button', { type: 'button', 'aria-label': label, 'aria-pressed': String(!!look()[key]), onclick: () => { put({ [key]: !look()[key] }); b.setAttribute('aria-pressed', String(!!look()[key])); } }, look()[key] ? 'An' : 'Aus');
+      return el('div', { className: 'sog-row' }, el('span', {}, label, hint ? el('small', {}, hint) : ''), b);
+    };
+    return [el('h3', {}, 'Darstellung'),
+      seg('Textgröße', 'size', [[0, 'Normal'], [1, 'Groß'], [2, 'Sehr groß']]),
+      seg('Farben', 'theme', [['auto', opts.autoLabel || 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]),
+      el('div', { className: 'sog-row sog-stack' }, el('span', {}, 'Akzentfarbe'), swatches),
+      seg('Schrift', 'font', [['app', 'Standard'], ['schlicht', 'Schlicht'], ['buch', 'Buch']]),
+      flip('Mehr Kontrast', 'contrast', 'Graue Schrift wird dunkler, Linien deutlicher'),
+      flip('Weniger Bewegung', 'calm', 'Keine Animationen'),
+      ...(opts.dim ? [flip('Abends dunkler werden', 'dim', 'Das Licht wird mit der Zeit schwächer')] : [])];
+  }
+  // Ordnet eine Einstellungsseite in Gruppen: Überschrift, darunter eine Karte mit Zeilen. „Fertig“ bleibt unten stehen.
+  function tidySettings(lay) {
+    const box = lay?.querySelector('.sog-box');
+    if (!box) return;
+    box.classList.add('sog-settings');
+    const kids = [...box.children];
+    const done = kids.reverse().find((n) => n.matches('button.sog-main'));
+    kids.reverse();
+    let card = null;
+    let lead = null;
+    const leads = {};
+    const out = [];
+    const fresh = [];
+    for (const n of kids) {
+      if (n === done) continue;
+      if (n.matches('h2')) { out.push(n); continue; }
+      if (n.matches('h3')) {
+        if (!n.textContent.trim()) { card = null; continue; }
+        const sec = el('section', { className: 'sog-set' }, n);
+        card = el('div', { className: 'sog-group' });
+        sec.append(card);
+        out.push(sec);
+        continue;
+      }
+      if (n.matches('.sog-fresh, .sog-fresh *')) { out.push(n); continue; }
+      if (n.matches('button') && /Neueste Fassung/.test(n.textContent)) { fresh.push(n); continue; }
+      if (!card) {
+        // Alles vor der ersten Überschrift: Knöpfe kommen in „Mehr“, Zahlenregler in „Rhythmus“
+        const name = n.matches('.sog-row') ? 'Rhythmus' : 'Mehr';
+        if (!lead || lead.name !== name) { const c = el('div', { className: 'sog-group' }); lead = { name, card: c }; const sec = el('section', { className: 'sog-set' }, el('h3', {}, name), c); leads[name] = sec; out.push(sec); }
+        lead.card.append(n);
+        continue;
+      }
+      card.append(n);
+    }
+    // Regler zuerst, Verweise danach
+    if (leads.Rhythmus && leads.Mehr && out.indexOf(leads.Mehr) < out.indexOf(leads.Rhythmus)) { out.splice(out.indexOf(leads.Rhythmus), 1); out.splice(out.indexOf(leads.Mehr), 0, leads.Rhythmus); }
+    // „Neueste Fassung holen“ gehört ans Ende, zu „Über“
+    const rest = out;
+    if (fresh.length) rest.push(el('section', { className: 'sog-set' }, el('h3', {}, 'Über diese App'), el('div', { className: 'sog-group' }, ...fresh)));
+    for (const s of rest) for (const c of s.querySelectorAll?.('.sog-group') || []) if (!c.children.length) s.remove();
+    if (done) rest.push(el('div', { className: 'sog-done' }, done));
+    box.replaceChildren(...rest);
+  }
+  const LOOK_CSS = `
+  html[data-sog-size="1"] :is(.sog-room,.sog-layer) > .sog-box{zoom:1.15}
+  html[data-sog-size="2"] :is(.sog-room,.sog-layer) > .sog-box{zoom:1.3}
+  html[data-sog-size="1"] .sog-bar{zoom:1.06}
+  html[data-sog-size="2"] .sog-bar{zoom:1.12}
+  ${ACCENTS.filter((a) => a[2]).map(([v, , c]) => `html[data-sog-accent="${v}"]{--sog-accent:${c}!important;--sog-on-accent:#ffffff!important;--sog-link:${c}!important}html[data-sog-accent="${v}"]:is([data-sog-night="1"],[data-sog-dark]){--sog-link:color-mix(in srgb,${c} 55%,#fff)!important}`).join('\n  ')}
+  html[data-sog-font="schlicht"] .sog-ui,html[data-sog-font="schlicht"] .sog-ui *{font-family:system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif!important}
+  html[data-sog-font="buch"] .sog-ui,html[data-sog-font="buch"] .sog-ui *{font-family:Charter,'Iowan Old Style',Georgia,serif!important}
+  html[data-sog-contrast]{--sog-soft:var(--sog-ink)!important;--sog-line:color-mix(in srgb,var(--sog-ink) 40%,transparent)!important}
+  html[data-sog-calm] .sog-ui,html[data-sog-calm] .sog-ui *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  /* Einstellungen: Gruppen mit Überschrift und Karte */
+  .sog-settings{text-align:left!important}
+  .sog-settings > h2{text-align:left!important;margin-bottom:6px!important}
+  .sog-set{margin:26px 0 0}
+  .sog-set > h3{margin:0 0 8px 14px!important;padding:0!important;font-size:13px!important;line-height:1.3!important;letter-spacing:.07em!important;text-transform:uppercase!important;font-weight:600!important;color:var(--sog-soft)!important;text-align:left!important;border:0!important}
+  .sog-group{background:var(--sog-card);border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--sog-line) 70%,transparent)}
+  .sog-group > *{margin:0!important;border-radius:0!important;box-shadow:none!important}
+  .sog-settings .sog-group > :is(select,input[type="text"],input[type="search"]){width:calc(100% - 32px)!important;margin:12px 16px!important;border-radius:12px!important}
+  .sog-settings .sog-group > .sog-chips{padding:12px 16px!important;margin:0!important}
+  .sog-group > * + *{border-top:1px solid var(--sog-line)!important}
+  .sog-group .sog-row{min-height:58px;padding:10px 16px!important;border-bottom:0!important;gap:12px;text-align:left}
+  .sog-group .sog-row > span{display:flex;flex-direction:column;gap:2px;font-size:17px}
+  .sog-group .sog-row > span small{font-size:14px;color:var(--sog-soft);line-height:1.35}
+  .sog-group .sog-row.sog-stack{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px!important}
+  .sog-group > p,.sog-group > .sog-count{padding:14px 16px!important;font-size:16px!important;line-height:1.45!important;color:var(--sog-soft)!important;text-align:left!important}
+  .sog-group > :is(button.sog-alt,button.sog-main){display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;width:100%!important;min-height:56px!important;padding:10px 40px 10px 16px!important;border:0!important;background:transparent!important;color:var(--sog-ink)!important;text-align:left!important;font-size:17px!important;font-weight:500!important;position:relative}
+  .sog-group > :is(button.sog-alt,button.sog-main)::after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-52%);font-size:24px;color:var(--sog-soft)}
+  .sog-group > :is(button.sog-alt,button.sog-main) small{font-size:14px!important;color:var(--sog-soft)!important;opacity:1!important}
+  .sog-group label{display:flex;flex-direction:column;gap:8px;padding:12px 16px;font-size:15px;color:var(--sog-soft);text-align:left}
+  .sog-group :is(input[type="text"],input[type="search"],select){box-sizing:border-box;width:100%;height:48px!important;min-height:48px!important;margin:0!important;padding:0 14px!important;border-radius:12px!important;border:1px solid var(--sog-line)!important;background:var(--sog-paper)!important;color:var(--sog-ink)!important;font-size:17px!important}
+  .sog-group > select{width:calc(100% - 32px)!important;margin:12px 16px!important}
+  .sog-group form{display:flex!important;gap:8px!important;align-items:center;padding:12px 16px!important;flex-direction:row!important}
+  .sog-group form input{flex:1;min-width:0}
+  .sog-settings .sog-group form{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;align-items:center!important}
+  .sog-settings .sog-group form > input{width:100%!important;min-width:0!important}
+  .sog-settings .sog-group form > button{position:static!important;width:auto!important;min-width:0!important;height:48px!important;min-height:48px!important;margin:0!important;padding:0 16px!important;border-radius:12px!important;border:0!important;background:var(--sog-accent)!important;color:var(--sog-on-accent,#fff)!important;font-size:16px!important;font-weight:600!important;box-shadow:none!important}
+  .sog-group form button{flex:none;height:48px!important;min-height:48px!important;padding:0 16px!important;border-radius:12px!important;border:0!important;background:var(--sog-accent)!important;color:var(--sog-on-accent,#fff)!important;font-size:16px!important;font-weight:600!important}
+  .sog-group .sog-step{gap:6px}
+  .sog-group .sog-step button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 8%,transparent)!important;color:var(--sog-ink)!important;font-size:22px!important}
+  .sog-group .sog-step output{min-width:70px;text-align:center;font-weight:600;font-size:16px}
+  .sog-group :is(.sog-row,.sog-pair) > button:not([aria-pressed]){min-height:38px!important;padding:0 14px!important;border-radius:19px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 8%,transparent)!important;color:var(--sog-ink)!important;font-size:15px!important;font-weight:600}
+  /* Schalter: jeder Knopf mit an/aus in einer Zeile */
+  .sog-group .sog-row > button[aria-pressed]{flex:none;position:relative;width:52px!important;min-width:52px!important;height:32px!important;min-height:32px!important;padding:0!important;border:0!important;border-radius:16px!important;background:color-mix(in srgb,var(--sog-ink) 22%,transparent)!important;font-size:0!important;color:transparent!important;transition:background .2s}
+  .sog-group .sog-row > button[aria-pressed]::after{content:'';position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+  .sog-group .sog-row > button[aria-pressed="true"]{background:var(--sog-accent)!important}
+  .sog-group .sog-row > button[aria-pressed="true"]::after{transform:translateX(20px)}
+  /* Auswahl in Stufen */
+  .sog-seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--sog-ink) 7%,transparent)}
+  .sog-seg button{flex:1;min-width:0;min-height:40px!important;padding:0 6px!important;border:0!important;border-radius:10px!important;background:transparent!important;color:var(--sog-ink)!important;font-size:15px!important;font-weight:500}
+  .sog-seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--sog-ink) 13%,var(--sog-card))!important;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+  .sog-swatches{display:flex;flex-wrap:wrap;gap:12px}
+  .sog-swatches button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:var(--c)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+  .sog-swatches button.sog-sw-app{background:conic-gradient(from 90deg,#3f6b52,#2a6496,#7d4a7b,#b0532c,#3f6b52)!important}
+  .sog-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)!important}
+  .sog-done{position:sticky;bottom:0;margin:24px -4px 0;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sog-paper) 30%)}
+  .sog-done > button{width:100%!important;margin:0!important}
+  html[data-sog-accent] .sog-ui button.sog-main{color:#fff!important}
+  `;
+
   function updateLight() {
+    applyLook();
     const h = new Date().getHours();
-    const night = h >= cfg.nightFrom || h < DAY_FROM;
+    const night = darkWanted(h >= cfg.nightFrom || h < DAY_FROM);
     const t = today();
-    const dim = Math.min(1, Math.max(0, ((t.watch + t.browse) / 60 - (night ? cfg.dimFrom : cfg.dimFrom / 2)) / DIM_SPAN));
+    const dim = !look().dim || document.documentElement.hasAttribute('data-sog-stamm') ? 0 : Math.min(1, Math.max(0, ((t.watch + t.browse) / 60 - (night ? cfg.dimFrom : cfg.dimFrom / 2)) / DIM_SPAN));
     const paper = mix(rgb(night ? '#1b2b24' : '#e6e5e0'), rgb(night ? '#0f1412' : '#35352f'), dim);
     const card = mix(paper, night || dim > 0.7 ? [255, 246, 224] : [255, 255, 255], night || dim > 0.7 ? 0.06 : 0.5 * (1 - dim));
     const strong = 11 - 6 * dim;
@@ -572,7 +725,7 @@
   .sog-ui button.sog-save svg{width:24px;height:24px;stroke-width:1.7}
   .sog-ui button.sog-ticket{display:grid;grid-template-columns:104px 1fr;width:100%;min-height:116px;padding:0;margin:0 0 10px;border:0;border-radius:22px;overflow:hidden;background:var(--sog-card);color:var(--sog-ink);text-align:left;transition:transform .15s}
   .sog-ticket:active{transform:scale(.985)}
-  .sog-ticket .sog-art{display:flex;align-items:center;justify-content:center;background:var(--sog-accent);color:var(--sog-paper)}
+  .sog-ticket .sog-art{display:flex;align-items:center;justify-content:center;background:var(--sog-accent);color:var(--sog-on-accent)}
   .sog-ticket .sog-art svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
   .sog-ticket > span:last-child{align-self:center;min-width:0;padding:16px 20px;font-size:21px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
   .sog-ticket small{display:block;margin-top:5px;font-size:16px;font-weight:400;line-height:1.35;color:var(--sog-soft)}
@@ -2161,7 +2314,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.5';
+  const VERSION = '5.6';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2290,6 +2443,8 @@
       el('div', { className: 'sog-stamm-grid' }, ...others.flatMap(([, x]) => x.items.slice(0, 2).map((v) => tile(v, x.name)))));
     return out;
   }
+  // Im Stammsender: ruhigere, kontrastreichere Oberfläche, kein schwächer werdendes Licht
+  const applyStamm = () => { const r = document.documentElement; if (r) r.toggleAttribute('data-sog-stamm', stamm().on); updateLight(); };
   // Ist das Zeitkonto leer, kommt ein freundlicher Schluss statt YouTube
   function stammStop() {
     stopVideo();
@@ -2317,6 +2472,14 @@
   .sog-stamm-tile .sog-stamm-text{padding:10px 12px 14px}
   .sog-stamm-tile strong{font-size:17px;line-height:1.3;font-weight:600;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .sog-stamm-tile small{font-size:15px}
+  /* Für alle, die es groß und deutlich mögen */
+  html[data-sog-stamm]{--sog-soft:color-mix(in srgb,var(--sog-ink) 78%,var(--sog-paper))!important}
+  html[data-sog-stamm] .sog-room h1{font-size:40px!important;line-height:1.1!important}
+  html[data-sog-stamm] .sog-stamm-big strong{font-size:26px}
+  html[data-sog-stamm] .sog-stamm-tile strong{font-size:19px;-webkit-line-clamp:4}
+  html[data-sog-stamm] .sog-stamm-text small{font-size:17px}
+  html[data-sog-stamm] .sog-ui :is(button,a):focus-visible{outline-width:3px}
+  html[data-sog-stamm] .sog-bar .sog-clock{font-size:18px!important;font-weight:600}
   .sog-layer .sog-main small{color:inherit!important;opacity:.85}
   .sog-layer select{width:100%;min-height:48px;margin:6px 0;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
   .sog-layer form.sog-row input{flex:1;min-width:0;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
@@ -2456,7 +2619,7 @@
       el('div', { className: 'sog-pair' },
         ...(i ? [el('button', { type: 'button', 'aria-label': `${h} nach oben`, onclick: () => { const c = [...stamm().channels]; c.splice(i, 1); c.unshift(h); setStamm({ channels: c }); reopen(); } }, 'Nach oben')] : []),
         el('button', { type: 'button', 'aria-label': `${h} entfernen`, onclick: () => { setStamm({ channels: stamm().channels.filter((x) => x !== h) }); reopen(); } }, 'Entfernen'))));
-    const addIn = el('input', { type: 'text', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': 'Sender hinzufügen', placeholder: '@kanal oder Link zum Kanal' });
+    const addIn = el('input', { type: 'text', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': 'Sender hinzufügen', placeholder: '@kanal oder Link' });
     const add = (h) => { h = h.trim(); if (!h || stamm().channels.some((x) => chKey(x) === chKey(h))) return; setStamm({ channels: [...stamm().channels, h] }); reopen(); };
     const addForm = el('form', { className: 'sog-row' }, addIn, el('button', { type: 'submit' }, 'Hinzufügen'));
     addForm.addEventListener('submit', (e) => { e.preventDefault(); add(addIn.value); });
@@ -2469,8 +2632,12 @@
     const stamBox = [
       el('h3', {}, 'Stammsender'),
       el('p', {}, 'Statt Tagesprogramm: deine Lieblingssender ganz oben, große Bilder, ein festes Zeitkonto. Keine Atempausen, keine Fragen vor dem Video.'),
-      el('button', { type: 'button', className: st.on ? 'sog-main' : 'sog-alt', 'aria-pressed': String(st.on), onclick: () => { setStamm({ on: !stamm().on }); reopen(); } },
-        st.on ? 'Stammsender ist an' : 'Stammsender einschalten', el('small', {}, st.on ? 'Tippen zum Ausschalten' : 'Dein Tagesprogramm bleibt erhalten')),
+      el('div', { className: 'sog-row' }, el('span', {}, 'Stammsender', el('small', {}, st.on ? 'An. Dein Tagesprogramm wartet, bis du ausschaltest.' : 'Aus. Du siehst dein Tagesprogramm.')),
+        el('button', { type: 'button', 'aria-label': 'Stammsender', 'aria-pressed': String(st.on), onclick: () => {
+          const on = !stamm().on;
+          setStamm({ on });
+          if (on && !look().size) save('look', { ...look(), size: 1 }); // größer lesbar, lässt sich unter Darstellung zurückstellen
+          applyStamm(); reopen(); } }, st.on ? 'An' : 'Aus')),
       ...(chRows.length ? chRows : [el('p', {}, 'Noch kein Sender gewählt.')]),
       pick, addForm,
       el('div', { className: 'sog-row' }, el('span', {}, 'Am Tag höchstens'), el('div', { className: 'sog-step' },
@@ -2488,9 +2655,11 @@
         if (x.channel) row.append(el('button', { type: 'button', 'aria-label': `${x.channel} vertrauen`, onclick: (e) => { setAi(x, false); e.target.textContent = 'Vertraut'; } }, 'Vertrauen'));
         return row;
       }) : none('Bisher nichts.')),
+      ...lookSection(updateLight, { dim: true }),
       el('h3', {}, ''),
       btn('Fertig', () => { closeLayer(); refresh(); if (was) resume(); }, true),
       btn('Dein Filmbuch', filmBook), btn('Mein Geschmack', tasteView), btn('Mein Regal: Verlauf und Playlists', () => go('/feed/library')));
+    tidySettings(layer);
   }
 
   // ───────────── Texte beruhigen ─────────────
@@ -2797,8 +2966,8 @@
   if (guard()) return;
   function start() {
     document.documentElement.dataset.sogPage = pageName();
-    updateLight();
-    (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS + STAMM_CSS));
+    applyStamm();
+    (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS + STAMM_CSS + LOOK_CSS));
     new MutationObserver(sweepSoon).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     setInterval(tick, 1000);
     setInterval(watchSheets, 300);
