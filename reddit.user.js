@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.1
+// @version      5.2
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -277,6 +277,7 @@
   .sog-room .sog-box{margin:0 auto}
   .sog-room[data-page="tidy"] form{margin:0 0 8px}
   html[data-sog-typing] .sog-bar{display:none!important}
+  html[data-sog-sheet] .sog-bar{display:none!important}
   .sog-bar::after{content:'';position:absolute;top:100%;left:0;right:0;height:160px;background:inherit}
   .sog-ui input[type="search"]::-webkit-search-decoration,.sog-ui input[type="search"]::-webkit-search-results-button{display:none}
   .sog-ui input{margin:0;text-indent:0;line-height:1.3}
@@ -2031,7 +2032,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.1';
+  const VERSION = '5.2';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2554,6 +2555,22 @@
   }
 
   // ───────────── Start ─────────────
+  // Zeigt die Originalseite ein Menü, Blatt oder einen Dialog, macht unsere Leiste Platz, damit nichts verdeckt ist
+  const SHEETS = 'dialog[open],[role="dialog"],[role="menu"],[role="listbox"],[aria-modal="true"],faceplate-menu,faceplate-dialog,rpl-dialog,shreddit-share-menu,shreddit-async-loader[bundlename*="dialog"] > *,#share-menu,.bottom-sheet,[slot="dropdown-items"]';
+  function watchSheets() {
+    let open = false;
+    if (document.documentElement.dataset.sogPage === 'original') for (const n of document.querySelectorAll(SHEETS)) {
+      if (n.closest('.sog-ui')) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width < 40 || r.height < 40 || r.bottom < innerHeight - 140 || r.right <= 0 || r.left >= innerWidth || r.top >= innerHeight || r.bottom <= 0) continue;
+      const st = getComputedStyle(n);
+      if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) continue;
+      open = true;
+      break;
+    }
+    if (open !== document.documentElement.hasAttribute('data-sog-sheet')) document.documentElement.toggleAttribute('data-sog-sheet', open);
+  }
+  setInterval(watchSheets, 300);
   function start() {
     if (view.page !== 'original') {
       window.stop(); // Reddits eigene Oberfläche lädt gar nicht erst

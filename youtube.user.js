@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.2
+// @version      5.3
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -167,6 +167,7 @@
   const F = 'html[data-sog-page="subs"] ';
   const NOTPLAYER = ':not(.html5-video-player *, #player-control-overlay *, #player-control-container *, .sog-ui, .sog-ui *)';
 
+  const SHEETS = '[class*="BottomSheetLayoutHost"],[class*="bottom-sheet-layout"],.ytSpecBottomSheetLayoutHost,bottom-sheet-container,ytm-bottom-sheet-renderer,.bottom-sheet-layout,ytm-menu-popup-renderer,ytm-menu-service-item-renderer,ytd-popup-container,tp-yt-iron-dropdown,tp-yt-paper-dialog,ytd-menu-popup-renderer,yt-sheet-view-model,yt-contextual-sheet-layout,yt-list-view-model,ytm-dialog,yt-dialog-view-model,dialog,[role="dialog"],[role="menu"],[aria-modal="true"],ytm-engagement-panel,ytd-engagement-panel-section-list-renderer,you-chat-item-view-model,yt-chat-input-view-model,ytm-mobile-topbar-renderer .topbar-menu-button-avatar-button';
   const CSS = `
   html [data-sog-hide][data-sog-hide][data-sog-hide]{display:none!important}
   html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"]) body{visibility:hidden!important}
@@ -176,7 +177,18 @@
   html{--yt-spec-base-background:var(--sog-paper)!important;--yt-spec-general-background-a:var(--sog-paper)!important;
     --yt-spec-general-background-b:var(--sog-paper)!important;--yt-spec-raised-background:var(--sog-card)!important;
     --yt-spec-menu-background:var(--sog-card)!important;--yt-spec-text-primary:var(--sog-ink)!important;
-    --yt-spec-text-secondary:var(--sog-soft)!important;--yt-spec-10-percent-layer:var(--sog-line)!important}
+    --yt-spec-text-secondary:var(--sog-soft)!important;--yt-spec-10-percent-layer:var(--sog-line)!important;
+    --yt-sys-color-baseline--text-primary:var(--sog-ink)!important;--yt-sys-color-baseline--text-secondary:var(--sog-soft)!important;
+    --yt-sys-color-baseline--base-background:var(--sog-paper)!important;--yt-sys-color-baseline--raised-background:var(--sog-card)!important;
+    --yt-sys-color-baseline--menu-background:var(--sog-card)!important;--yt-spec-icon-active-other:var(--sog-ink)!important;--yt-spec-icon-inactive:var(--sog-soft)!important}
+  /* Menüs, Blätter und Dialoge (die drei Punkte, oben rechts, Gemini) hängen außerhalb der App: gleiche Farben, damit die Schrift lesbar bleibt */
+  :is(${SHEETS}):not(.sog-ui){background-color:var(--sog-card)!important;color:var(--sog-ink)!important}
+  :is(${SHEETS}):not(.sog-ui) :is(h1,h2,h3,h4,p,span,a,div,button,li,label,yt-formatted-string,input,textarea):not(.sog-ui *){color:var(--sog-ink)!important}
+  :is(${SHEETS}):not(.sog-ui) :is(input,textarea){background-color:var(--sog-paper)!important;caret-color:var(--sog-ink)}
+  :is(${SHEETS}):not(.sog-ui) :is(input,textarea)::placeholder{color:var(--sog-soft)!important}
+  :is(${SHEETS}):not(.sog-ui) :is(svg,c3-icon,yt-icon){color:var(--sog-ink)!important;fill:var(--sog-ink)!important}
+  /* Ist so ein Menü offen, macht unsere Leiste Platz */
+  html[data-sog-sheet] .sog-bar{display:none!important}
   html,body,ytm-app,ytm-browse,ytm-search,ytm-watch,ytd-app,ytd-browse,ytd-search,ytd-watch-flexy,ytm-engagement-panel,
   ytm-engagement-panel-section-list-renderer,.engagement-panel-container,ytm-mobile-topbar-renderer,.mobile-topbar-header,
   #masthead-container,ytd-masthead,ytd-masthead #background,ytm-comments-entry-point-header-renderer,
@@ -2149,7 +2161,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.2';
+  const VERSION = '5.3';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2570,6 +2582,26 @@
   }, true);
 
   let lastTick = Date.now();
+  // Merkt, ob YouTube gerade ein Menü, Blatt oder einen Dialog zeigt. Dann verschwindet unsere Leiste, damit nichts verdeckt ist.
+  function watchSheets() {
+    let open = false;
+    for (const n of document.querySelectorAll(SHEETS)) {
+      if (n.closest('.sog-ui') || n.matches('ytm-mobile-topbar-renderer *, ytm-menu-service-item-renderer, ytd-popup-container, ytm-engagement-panel, ytd-engagement-panel-section-list-renderer, you-chat-item-view-model, yt-chat-input-view-model, yt-list-view-model')) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width < 40 || r.height < 40 || r.bottom < innerHeight - 140 || r.right <= 0 || r.left >= innerWidth || r.top >= innerHeight || r.bottom <= 0) continue;
+      const st = getComputedStyle(n);
+      if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) continue;
+      open = true;
+      break;
+    }
+    // Aufgeklappte Felder unter dem Video (Beschreibung, Kommentare, Gemini) liegen fest über der Seite
+    if (!open) for (const n of document.querySelectorAll('ytm-engagement-panel, ytd-engagement-panel-section-list-renderer')) {
+      const r = n.getBoundingClientRect();
+      if (r.height > 120 && r.top < innerHeight - 120 && r.bottom > innerHeight - 80 && getComputedStyle(n).visibility !== 'hidden') { open = true; break; }
+    }
+    const root = document.documentElement;
+    if (open !== root.hasAttribute('data-sog-sheet')) root.toggleAttribute('data-sog-sheet', open);
+  }
   function tick() {
     const now = Date.now();
     const sec = Math.min(5, (now - lastTick) / 1000);
@@ -2604,6 +2636,7 @@
     (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS));
     new MutationObserver(sweepSoon).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     setInterval(tick, 1000);
+    setInterval(watchSheets, 300);
     loadAiList();
     window.addEventListener('scroll', () => { if (!isWatch()) sweepSoon(); }, { capture: true, passive: true });
     const gap = Date.now() - load('last', 0);
