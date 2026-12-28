@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.1
+// @version      1.2
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1';
+  const VERSION = '1.2';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -90,10 +90,18 @@
     for (const [k, c] of Object.entries(v)) h.style.setProperty('--sog-' + k, c);
     h.toggleAttribute('data-yd-night', n);
     // YouTubes eigenes Dunkel-Thema macht seine Schrift hell, unsere Farben liegen darüber
-    if (cfg.theme !== 'youtube') { keepDark = n; if (h.hasAttribute('dark') !== n) h.toggleAttribute('dark', n); } else keepDark = null;
+    // Neuere YouTube-Farben hängen an [dark]/[light], auch an der Kopfzeile: beides gleichziehen
+    if (cfg.theme !== 'youtube') { keepDark = n; fixTheme(); } else { if (keepDark !== null) h.removeAttribute('light'); keepDark = null; }
     for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = v.paper;
   }
   let keepDark = null;
+  function fixTheme() {
+    if (keepDark === null) return;
+    const h = root();
+    if (h.hasAttribute('dark') !== keepDark) h.toggleAttribute('dark', keepDark);
+    if (h.hasAttribute('light') === keepDark) h.toggleAttribute('light', !keepDark);
+    if (!keepDark) for (const m of document.querySelectorAll('ytd-masthead[dark]')) m.removeAttribute('dark');
+  }
   // Eigene Akzentfarbe nachts etwas heller, damit sie auf Grün trägt
   const mix = (hex) => {
     const c = hex.match(/\w\w/g).map((x) => parseInt(x, 16));
@@ -163,6 +171,12 @@
   html[data-yd-full] .yd-bar,html[data-yd-page="watch"][data-yd-theater] .yd-bar{display:none}
   .yd-bar{transition:opacity .25s,translate .25s}
   html:has(#movie_player:hover) .yd-bar{opacity:0;translate:0 24px;pointer-events:none}
+  /* Platz unter dem Inhalt, damit die Leiste nichts verdeckt */
+  ytd-page-manager{padding-bottom:110px!important}
+  /* Sicherheitsnetz: YouTubes verschlüsselte Farbnamen kennen unsere Farben nicht */
+  html:not([data-yd-own-colors]) :is(ytd-watch-metadata h1 yt-formatted-string,ytd-watch-metadata #channel-name a,ytd-watch-metadata #description,ytd-comment-view-model #content-text,ytd-comment-view-model #author-text,ytd-comment-view-model #author-text span,ytd-comments-header-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer .title,#guide-section-title){color:var(--sog-ink)!important}
+  html:not([data-yd-own-colors]) :is(ytd-comment-view-model #published-time-text a,ytd-comment-view-model #vote-count-middle,ytd-comment-replies-renderer #more-replies button,ytd-watch-metadata #info){color:var(--sog-soft)!important}
+  html:not([data-yd-own-colors]) :is(tp-yt-app-drawer #contentContainer,ytd-guide-renderer,#guide-content){background:var(--sog-paper)!important}
   .yd-bar button{display:grid;place-items:center;flex:none;min-width:52px;height:56px;border:0;border-radius:22px;background:none;color:inherit;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s}
   .yd-bar button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
   .yd-bar button:active{transform:scale(.9)}
@@ -469,10 +483,7 @@
   // ---------- Start ----------
   if (reroute()) return;
   function start() {
-    new MutationObserver(() => {
-      const h = root();
-      if (keepDark !== null && cfg.theme !== 'youtube' && h.hasAttribute('dark') !== keepDark) h.toggleAttribute('dark', keepDark);
-    }).observe(root(), { attributes: true, attributeFilter: ['dark'] });
+    new MutationObserver(fixTheme).observe(root(), { attributes: true, subtree: true, attributeFilter: ['dark', 'light'] });
     apply();
     addStyle();
     const go = () => { if (document.body) onPage(); };
