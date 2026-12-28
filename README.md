@@ -8,6 +8,7 @@ Ruhige Leseansichten für Safari auf dem iPhone. Kein endloser Feed, kein Sog, d
 | YouTube | Ein Fernsehprogramm mit fester Auswahl | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js) |
 | Wikipedia | Ein Lexikon mit neuem Wissen, viermal am Tag | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js) |
 | ProCyclingStats | Eine verständliche Radsport-Seite | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js) |
+| Hacker News | Eine Auslese im Terminal-Look, zweimal am Tag | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.user.js) |
 
 ## Einrichten
 
@@ -17,7 +18,7 @@ Ruhige Leseansichten für Safari auf dem iPhone. Kein endloser Feed, kein Sog, d
 
 ## Neue Fassungen
 
-Jedes Skript kennt seine Adresse hier. Tampermonkey sieht dort regelmäßig nach. Schneller geht es über den Hinweis „Neue Fassung da“ oder über „Neueste Fassung holen“ in den Einstellungen des Skripts, bei ProCyclingStats im Menü von Tampermonkey.
+Jedes Skript kennt seine Adresse hier. Tampermonkey sieht dort regelmäßig nach. Schneller geht es über den Hinweis „Neue Fassung da“ oder über „Neueste Fassung holen“ in den Einstellungen des Skripts, bei ProCyclingStats unten auf jeder Seite.
 
 Merklisten, Bewertungen und Einstellungen bleiben auf dem Gerät.
 

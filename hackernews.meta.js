@@ -1,0 +1,19 @@
+// ==UserScript==
+// @name         Hacker News ohne Sog
+// @namespace    julian.hackernews.ohne-sog
+// @version      1.0
+// @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog.
+// @match        https://news.ycombinator.com/*
+// @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
+// @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.user.js
+// @homepageURL  https://github.com/Julian1612/lighthouse
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM_addStyle
+// @connect      raw.githubusercontent.com
+// @connect      hn.algolia.com
+// @connect      hacker-news.firebaseio.com
+// @run-at       document-start
+// @noframes
+// ==/UserScript==
