@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.0
+// @version      1.1
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
-// @description  Das normale YouTube am Computer, nur ruhiger: Abos als Startseite, keine Shorts, keine Vorschläge neben dem Video, kein Autoplay, Kommentare auf Klick, dazu Zeitanzeige und Atempause.
+// @description  Das normale YouTube am Computer, im Look der iPhone-App und ohne Sog: Abos als Startseite, keine Shorts, keine Vorschläge neben dem Video, kein Autoplay, Kommentare auf Klick, dazu Zeitanzeige und Atempause.
 // @match        *://www.youtube.com/*
 // @exclude      *://www.youtube.com/embed/*
 // @grant        GM_getValue
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -30,7 +30,10 @@
     try { if (typeof GM_setValue === 'function') { GM_setValue(k, v); return; } } catch { /* egal */ }
     try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* egal */ }
   };
-  const CFG0 = { start: 'abos', shorts: true, related: true, endscreen: true, autoplay: true, comments: true, previews: true, explore: true, badge: true, calm: false, cols: 4, pause: 30, limit: 0 };
+  const CFG0 = {
+    start: 'abos', ads: true, shorts: true, related: true, endscreen: true, autoplay: true, comments: true, previews: true, explore: true, badge: true,
+    calm: false, cols: 4, pause: 30, limit: 0, theme: 'auto', accent: '', font: 'app', nightFrom: 19,
+  };
   let cfg = { ...CFG0, ...load('cfg', {}) };
   const setCfg = (patch) => { cfg = { ...cfg, ...patch }; save('cfg', cfg); apply(); };
 
@@ -47,127 +50,209 @@
     for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid);
     return n;
   }
-  function icon(d) {
+  // Strichsymbole wie in den iPhone-Apps
+  function icon(paths, cls) {
     const NS = 'http://www.w3.org/2000/svg';
     const s = document.createElementNS(NS, 'svg');
     s.setAttribute('viewBox', '0 0 24 24');
     s.setAttribute('aria-hidden', 'true');
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', d);
-    s.appendChild(p);
+    if (cls) s.setAttribute('class', cls);
+    for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.appendChild(p); }
     return s;
   }
-  const GEAR = 'M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z';
+  const HOUSE = ['M3.500 11 12 3.800 20.500 11', 'M5.800 9.300V20.200h4.400v-5.600h3.600v5.600h4.400V9.300'];
+  const GEAR = ['M10.15 4.89L10.40 2.38L13.60 2.38L13.85 4.89L15.72 5.66L17.67 4.07L19.93 6.33L18.34 8.28L19.11 10.15L21.62 10.40L21.62 13.60L19.11 13.85L18.34 15.72L19.93 17.67L17.67 19.93L15.72 18.34L13.85 19.11L13.60 21.62L10.40 21.62L10.15 19.11L8.28 18.34L6.33 19.93L4.07 17.67L5.66 15.72L4.89 13.85L2.38 13.60L2.38 10.40L4.89 10.15L5.66 8.28L4.07 6.33L6.33 4.07L8.28 5.66Z', 'M12 8.700a3.300 3.300 0 1 0 0 6.600a3.300 3.300 0 1 0 0-6.600Z'];
+  const TV = ['M3.500 6.500h17v11h-17z', 'M8.500 21h7', 'M12 17.500V21'];
+  const CLOCKI = ['M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17Z', 'M12 7.500V12l3 2'];
+  const LISTI = ['M4 6.500h16', 'M4 12h16', 'M4 17.500h10'];
+  const PEOPLE = ['M9 11a3.500 3.500 0 1 0 0-7a3.500 3.500 0 1 0 0 7Z', 'M2.500 20c.6-3.500 3.200-5.500 6.500-5.500s5.900 2 6.500 5.500', 'M16 4.500a3 3 0 0 1 0 6', 'M18 14.700c2 .7 3.200 2.400 3.500 5.300'];
   const root = () => document.documentElement;
   const mins = (s) => Math.floor(s / 60);
   const clock = (s) => { const m = mins(s); return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)} Std. ${m % 60} Min.`; };
 
+  // ---------- Farben wie in der iPhone-App ----------
+  const ACCENTS = [['', 'Wie die App', null], ['moos', 'Moos', '#3f6b52'], ['ozean', 'Ozean', '#2a6496'], ['pflaume', 'Pflaume', '#7d4a7b'], ['ziegel', 'Ziegel', '#b0532c'], ['graphit', 'Graphit', '#45494e']];
+  const DAY_FROM = 7;
+  const night = () => {
+    if (cfg.theme === 'hell') return false;
+    if (cfg.theme === 'dunkel') return true;
+    const h = new Date().getHours();
+    return h >= cfg.nightFrom || h < DAY_FROM;
+  };
+  function paint() {
+    const h = root();
+    if (!h) return;
+    const n = night();
+    const own = ACCENTS.find((a) => a[0] === cfg.accent)?.[2];
+    const v = n
+      ? { paper: '#1b2b24', card: '#26362e', ink: '#f2ecdc', soft: '#bdb6a2', line: 'rgba(242,236,220,.15)', accent: own ? mix(own) : '#e2bd74', on: own ? '#ffffff' : '#1b2b24', bar: '#2e3f36', barInk: '#f2ecdc' }
+      : { paper: '#e6e5e0', card: '#f3f2ef', ink: '#1d1d1a', soft: '#5d5c56', line: 'rgba(29,29,26,.13)', accent: own || '#4b5650', on: '#ffffff', bar: '#1d1d1a', barInk: '#e6e5e0' };
+    for (const [k, c] of Object.entries(v)) h.style.setProperty('--sog-' + k, c);
+    h.toggleAttribute('data-yd-night', n);
+    // YouTubes eigenes Dunkel-Thema macht seine Schrift hell, unsere Farben liegen darüber
+    if (cfg.theme !== 'youtube') { keepDark = n; if (h.hasAttribute('dark') !== n) h.toggleAttribute('dark', n); } else keepDark = null;
+    for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = v.paper;
+  }
+  let keepDark = null;
+  // Eigene Akzentfarbe nachts etwas heller, damit sie auf Grün trägt
+  const mix = (hex) => {
+    const c = hex.match(/\w\w/g).map((x) => parseInt(x, 16));
+    return '#' + c.map((x) => Math.round(x + (255 - x) * 0.35).toString(16).padStart(2, '0')).join('');
+  };
+
   // ---------- Aussehen ----------
+  const FONTS = {
+    app: "'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif",
+    schlicht: "system-ui,-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif",
+    buch: "Charter,'Iowan Old Style',Georgia,serif",
+  };
+  const BIG = "'Avenir Next Condensed','Avenir Next','Arial Narrow','Segoe UI',Arial,sans-serif";
   const CSS = `
+  /* Papier, Tinte und Schrift der iPhone-App auf YouTube selbst */
+  html:not([data-yd-own-colors]){--yt-spec-base-background:var(--sog-paper)!important;--yt-spec-general-background-a:var(--sog-paper)!important;
+    --yt-spec-general-background-b:var(--sog-paper)!important;--yt-spec-general-background-c:var(--sog-paper)!important;--yt-spec-raised-background:var(--sog-card)!important;
+    --yt-spec-menu-background:var(--sog-card)!important;--yt-spec-text-primary:var(--sog-ink)!important;--yt-spec-text-primary-inverse:var(--sog-paper)!important;--yt-sys-color-baseline--text-primary-inverse:var(--sog-paper)!important;--yt-spec-static-overlay-text-primary:var(--sog-ink)!important;
+    --yt-spec-text-secondary:var(--sog-soft)!important;--yt-spec-10-percent-layer:var(--sog-line)!important;--yt-spec-badge-chip-background:color-mix(in srgb,var(--sog-ink) 8%,transparent)!important;
+    --yt-spec-button-chip-background-hover:color-mix(in srgb,var(--sog-ink) 14%,transparent)!important;--yt-spec-touch-response:color-mix(in srgb,var(--sog-ink) 12%,transparent)!important;
+    --yt-sys-color-baseline--text-primary:var(--sog-ink)!important;--yt-sys-color-baseline--text-secondary:var(--sog-soft)!important;
+    --yt-sys-color-baseline--base-background:var(--sog-paper)!important;--yt-sys-color-baseline--raised-background:var(--sog-card)!important;
+    --yt-sys-color-baseline--menu-background:var(--sog-card)!important;--yt-sys-color-baseline--additive-background:color-mix(in srgb,var(--sog-ink) 7%,transparent)!important;
+    --yt-spec-icon-active-other:var(--sog-ink)!important;--yt-spec-icon-inactive:var(--sog-soft)!important;--yt-spec-brand-background-solid:var(--sog-paper)!important;
+    --yt-spec-brand-background-primary:var(--sog-paper)!important;--yt-spec-static-overlay-background-brand:var(--sog-accent)!important;--yt-spec-call-to-action:var(--sog-accent)!important;
+    --yt-spec-suggested-action:color-mix(in srgb,var(--sog-accent) 14%,transparent)!important}
+  html:not([data-yd-own-colors]),html:not([data-yd-own-colors]) body,html:not([data-yd-own-colors]) ytd-app{background:var(--sog-paper)!important}
+  html:not([data-yd-own-colors]) #masthead-container #background{background:var(--sog-paper)!important;opacity:1!important}
+  html:not([data-yd-font="youtube"]) :is(ytd-app,ytd-popup-container,tp-yt-paper-dialog) :not(yt-icon):not(svg):not(svg *){font-family:var(--yd-font)!important}
+  html:not([data-yd-font="youtube"]) :is(#video-title,h3.yt-lockup-metadata-view-model__heading-reset,.yt-lockup-metadata-view-model__title){font-weight:600!important;letter-spacing:-.005em}
+  html:not([data-yd-font="youtube"]) ytd-watch-metadata h1 yt-formatted-string{font-family:${BIG}!important;font-weight:700!important;font-size:26px!important;line-height:1.15!important;letter-spacing:-.015em}
+  :is(ytd-thumbnail,yt-thumbnail-view-model,a#thumbnail,.yt-lockup-view-model__content-image) :is(img,yt-image){border-radius:16px!important}
+  #movie_player,ytd-player{border-radius:18px!important;overflow:hidden}
+  html:not([data-yd-own-colors]) ytd-watch-flexy :is(#player-container-outer,#player-container-inner,#player-container,#full-bleed-container){background:transparent!important}
+  html:not([data-yd-own-colors]) ytd-watch-flexy :is(#cinematics,#cinematics-container){display:none!important}
+  html:not([data-yd-own-colors]) :is(yt-chip-cloud-chip-renderer[selected],chip-shape .ytChipShapeActive,.yt-spec-button-shape-next--filled.yt-spec-button-shape-next--mono,.ytSpecButtonShapeNextFilled.ytSpecButtonShapeNextMono){color:var(--sog-paper)!important;background:var(--sog-ink)!important}
+  html:not([data-yd-own-colors]) :is(yt-chip-cloud-chip-renderer[selected],.yt-spec-button-shape-next--filled.yt-spec-button-shape-next--mono,.ytSpecButtonShapeNextFilled.ytSpecButtonShapeNextMono) :is(span,div,yt-formatted-string){color:inherit!important}
+
+  /* Werbung */
+  html[data-yd-ads] :is(ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-search-pyv-renderer,ytd-banner-promo-renderer,ytd-statement-banner-renderer,ytd-display-ad-renderer,ytd-companion-slot-renderer,ytd-action-companion-ad-renderer,#player-ads,#masthead-ad,.ytd-merch-shelf-renderer,ytd-merch-shelf-renderer),
+  html[data-yd-ads] :is(ytd-rich-item-renderer,ytd-rich-section-renderer):has(:is(ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer)){display:none!important}
   /* Shorts */
   html[data-yd-shorts] :is(ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,ytd-mini-guide-entry-renderer[aria-label="Shorts"]),
   html[data-yd-shorts] :is(ytd-rich-section-renderer,grid-shelf-view-model,ytd-shelf-renderer):has(:is(ytd-rich-shelf-renderer[is-shorts],ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,a[href^="/shorts/"])),
   html[data-yd-shorts] :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer):has(a[href^="/shorts/"]),
   html[data-yd-shorts] ytd-guide-entry-renderer:has(a[title="Shorts"]),
   html[data-yd-shorts] :is(yt-tab-shape[tab-title="Shorts"],yt-chip-cloud-chip-renderer:has([title="Shorts"])){display:none!important}
-  /* Vorschläge neben dem Video */
   html[data-yd-related] ytd-watch-flexy #related{display:none!important}
-  /* Endbildschirm und Karten im Video */
   html[data-yd-endscreen] :is(.ytp-ce-element,.html5-endscreen,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-fullscreen-grid,.ytp-fullscreen-grid-peeking,.ytp-suggestion-set,.ytp-cards-teaser,.ytp-pause-overlay){display:none!important}
-  /* Kommentare erst auf Klick */
   html[data-yd-comments]:not([data-yd-open-comments]) ytd-watch-flexy #comments{display:none!important}
-  /* Keine Vorschau beim Drüberfahren */
   html[data-yd-previews] :is(ytd-video-preview,#video-preview,ytd-moving-thumbnail-renderer,#mouseover-overlay,ytd-thumbnail-overlay-loading-preview-renderer){display:none!important}
-  /* Erkunden, Trends, Benachrichtigungszahl */
   html[data-yd-explore] ytd-guide-section-renderer[data-yd-gone]{display:none!important}
   html[data-yd-badge] ytd-notification-topbar-button-renderer :is(.yt-spec-icon-badge-shape__badge,#notification-count){display:none!important}
-  /* Startseite */
   html[data-yd-start="ruhig"][data-yd-page="home"] ytd-browse[page-subtype="home"]{display:none!important}
   html:not([data-yd-start="ruhig"]) .yd-home,html:not([data-yd-page="home"]) .yd-home{display:none!important}
-  /* Videos pro Reihe */
-  ${[3, 4, 5, 6].map((n) => `html[data-yd-cols="${n}"] ytd-rich-grid-renderer{--ytd-rich-grid-items-per-row:${n}!important;--ytd-rich-grid-posts-per-row:${n}!important;--ytd-rich-grid-slim-items-per-row:${n + 1}!important}`).join('\n  ')}
-  /* Ruhigere Vorschaubilder */
+  ${[3, 4, 5].map((n) => `html[data-yd-cols="${n}"] ytd-rich-grid-renderer{--ytd-rich-grid-items-per-row:${n}!important;--ytd-rich-grid-posts-per-row:${n}!important;--ytd-rich-grid-slim-items-per-row:${n + 1}!important}`).join('\n  ')}
   html[data-yd-calm] :is(ytd-thumbnail,yt-thumbnail-view-model,a#thumbnail) img{filter:saturate(.35) contrast(.95);transition:filter .3s}
   html[data-yd-calm] :is(ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model):hover :is(ytd-thumbnail,yt-thumbnail-view-model,a#thumbnail) img{filter:none}
 
-  /* Eigene Oberfläche */
-  .yd-ui{--yd-bg:#fff;--yd-ink:#0f0f0f;--yd-soft:#5f5f5f;--yd-line:rgba(0,0,0,.1);--yd-card:#f2f2f2;--yd-accent:#3f6b52;--yd-on:#fff;font-family:Roboto,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:var(--yd-ink);font-size:14px;line-height:1.4;box-sizing:border-box}
-  html[dark] .yd-ui{--yd-bg:#1f1f1f;--yd-ink:#f1f1f1;--yd-soft:#aaa;--yd-line:rgba(255,255,255,.12);--yd-card:#2b2b2b;--yd-accent:#8bbf9c;--yd-on:#0f1a13}
-  .yd-ui *{box-sizing:border-box;font-family:inherit}
-  .yd-ui button,.yd-ui a{font:inherit;color:inherit;cursor:pointer}
-  .yd-pill{position:fixed;right:18px;bottom:18px;z-index:2300;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 14px;border-radius:999px;background:var(--yd-bg);box-shadow:0 0 0 1px var(--yd-line),0 6px 24px rgba(0,0,0,.14);white-space:nowrap}
-  html[data-yd-full] .yd-pill{display:none}
-  .yd-pill span{font-size:13px;color:var(--yd-soft);font-variant-numeric:tabular-nums}
-  .yd-pill button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:transparent}
-  .yd-pill button:hover{background:var(--yd-card)}
-  .yd-pill svg{width:20px;height:20px;fill:var(--yd-ink)}
-  .yd-veil{position:fixed;inset:0;z-index:2400;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.45);backdrop-filter:blur(6px)}
-  .yd-sheet{width:min(560px,100%);max-height:calc(100vh - 48px);overflow:auto;border-radius:22px;background:var(--yd-bg);padding:26px 26px 0;box-shadow:0 24px 80px rgba(0,0,0,.35)}
-  .yd-sheet h2{margin:0 0 4px;font-size:24px;font-weight:700}
-  .yd-sheet > p{margin:0 0 6px;color:var(--yd-soft);font-size:15px}
-  .yd-set{margin:20px 0 0}
-  .yd-set h3{margin:0 0 8px 12px;font-size:12px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--yd-soft)}
-  .yd-card{border-radius:16px;background:var(--yd-card);overflow:hidden}
-  .yd-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:54px;padding:10px 16px}
-  .yd-row + .yd-row{border-top:1px solid var(--yd-line)}
-  .yd-row > span{display:flex;flex-direction:column;gap:2px;font-size:15px}
-  .yd-row small{font-size:13px;color:var(--yd-soft)}
-  .yd-switch{position:relative;flex:none;width:46px;height:28px;border:0;border-radius:999px;background:color-mix(in srgb,var(--yd-ink) 22%,transparent);transition:background .2s}
-  .yd-switch::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
-  .yd-switch[aria-pressed="true"]{background:var(--yd-accent)}
-  .yd-switch[aria-pressed="true"]::after{transform:translateX(18px)}
-  .yd-seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:color-mix(in srgb,var(--yd-ink) 7%,transparent)}
-  .yd-seg button{flex:1;min-width:0;min-height:36px;padding:0 10px;border:0;border-radius:9px;background:transparent;font-size:14px;white-space:nowrap}
-  .yd-seg button[aria-pressed="true"]{background:var(--yd-bg);font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.16)}
-  .yd-row.yd-col{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px}
+  /* ── Eigene Oberfläche, wie in den iPhone-Apps ── */
+  .yd-ui{color:var(--sog-ink);font-family:var(--yd-font);font-size:16px;line-height:1.4;box-sizing:border-box;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+  .yd-ui *{box-sizing:border-box;font-family:inherit;letter-spacing:0}
+  .yd-ui button,.yd-ui a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+  /* Die Leiste unten */
+  .yd-bar{position:fixed;left:50%;bottom:16px;z-index:2300;transform:translateX(-50%);display:flex;align-items:center;gap:6px;width:min(400px,calc(100vw - 32px));padding:0 8px;border-radius:30px;background:var(--sog-bar);color:var(--sog-barInk);box-shadow:0 10px 30px rgba(0,0,0,.22);white-space:nowrap;font-family:system-ui,-apple-system,'SF Pro Text','Segoe UI','Helvetica Neue',sans-serif;animation:yd-bar-in .65s cubic-bezier(.2,1.25,.3,1) both}
+  @keyframes yd-bar-in{from{opacity:0;transform:translate(-50%,24px)}}
+  html[data-yd-full] .yd-bar,html[data-yd-page="watch"][data-yd-theater] .yd-bar{display:none}
+  .yd-bar{transition:opacity .25s,translate .25s}
+  html:has(#movie_player:hover) .yd-bar{opacity:0;translate:0 24px;pointer-events:none}
+  .yd-bar button{display:grid;place-items:center;flex:none;min-width:52px;height:56px;border:0;border-radius:22px;background:none;color:inherit;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s}
+  .yd-bar button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+  .yd-bar button:active{transform:scale(.9)}
+  .yd-bar span{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+  .yd-bar svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+  .yd-bar svg.yd-gear{width:29px;height:29px;stroke-linecap:butt}
+  /* Schichten: Einstellungen, Atempause */
+  .yd-veil{position:fixed;inset:0;z-index:2400;display:grid;place-items:center;padding:28px;background:color-mix(in srgb,var(--sog-paper) 55%,rgba(0,0,0,.55));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:yd-fade .25s ease both}
+  @keyframes yd-fade{from{opacity:0}}
+  .yd-sheet{width:min(620px,100%);max-height:calc(100vh - 56px);overflow:auto;border-radius:28px;background:var(--sog-paper);padding:34px 34px 0;box-shadow:0 30px 90px rgba(0,0,0,.35);animation:yd-in .45s cubic-bezier(.2,.8,.2,1) both;scrollbar-width:thin}
+  @keyframes yd-in{from{opacity:0;transform:translateY(14px)}}
+  .yd-sheet h2{margin:0 0 6px;font-family:${BIG}!important;font-size:42px;font-weight:700;line-height:1.02;letter-spacing:-.025em}
+  .yd-sheet > p{margin:0 0 4px;color:var(--sog-soft);font-size:17px}
+  .yd-set{margin:28px 0 0}
+  .yd-set h3{margin:0 0 8px 14px;font-size:13px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--sog-soft)}
+  .yd-card{border-radius:18px;background:var(--sog-card);overflow:hidden;box-shadow:0 0 0 1px var(--sog-line)}
+  .yd-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:58px;padding:10px 18px}
+  .yd-row + .yd-row{border-top:1px solid var(--sog-line)}
+  .yd-row > span{display:flex;flex-direction:column;gap:2px;font-size:17px}
+  .yd-row small{font-size:14px;color:var(--sog-soft);line-height:1.35}
+  .yd-switch{position:relative;flex:none;width:52px;height:32px;border:0;border-radius:999px;background:color-mix(in srgb,var(--sog-ink) 20%,transparent);transition:background .2s}
+  .yd-switch::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+  .yd-switch[aria-pressed="true"]{background:var(--sog-accent)}
+  .yd-switch[aria-pressed="true"]::after{transform:translateX(20px)}
+  .yd-row.yd-col{flex-direction:column;align-items:stretch;gap:10px;padding:14px 18px}
+  .yd-seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--sog-ink) 7%,transparent)}
+  .yd-seg button{flex:1;min-width:0;min-height:40px;padding:0 8px;border:0;border-radius:10px;background:transparent;font-size:15px;font-weight:500;white-space:nowrap}
+  .yd-seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--sog-ink) 13%,var(--sog-card));font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+  .yd-swatches{display:flex;flex-wrap:wrap;gap:12px}
+  .yd-swatches button{width:38px;height:38px;border-radius:50%;border:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+  .yd-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)}
   .yd-step{display:flex;align-items:center;gap:6px;flex:none}
-  .yd-step button{width:36px;height:36px;border:0;border-radius:50%;background:color-mix(in srgb,var(--yd-ink) 9%,transparent);font-size:18px}
-  .yd-step output{min-width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
-  .yd-link{display:flex;align-items:center;justify-content:space-between;text-decoration:none}
-  .yd-done{position:sticky;bottom:0;margin:22px -26px 0;padding:16px 26px 22px;background:linear-gradient(transparent,var(--yd-bg) 30%)}
-  .yd-main{width:100%;min-height:48px;border:0;border-radius:14px;background:var(--yd-accent);color:var(--yd-on)!important;font-size:16px!important;font-weight:600}
-  .yd-alt{width:100%;min-height:48px;border:1px solid var(--yd-line);border-radius:14px;background:transparent;font-size:16px!important;font-weight:600}
-  .yd-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px;padding-bottom:26px}
-  .yd-big{font-size:44px;font-weight:700;letter-spacing:-.02em;margin:6px 0 8px}
-  /* Neben dem Video, wenn die Vorschläge weg sind */
-  .yd-side{margin:0 0 16px;padding:18px;border-radius:16px;background:var(--yd-card)}
-  .yd-side b{display:block;font-size:16px;margin-bottom:4px}
-  .yd-side p{margin:0 0 12px;color:var(--yd-soft);font-size:14px}
-  .yd-side nav{display:flex;flex-wrap:wrap;gap:8px}
-  .yd-side a,.yd-home nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;background:var(--yd-bg);box-shadow:0 0 0 1px var(--yd-line);text-decoration:none;font-size:14px;font-weight:500}
-  .yd-side a:hover,.yd-home nav a:hover{background:color-mix(in srgb,var(--yd-ink) 6%,var(--yd-bg))}
+  .yd-step button{width:40px;height:40px;border:0;border-radius:50%;background:color-mix(in srgb,var(--sog-ink) 9%,transparent);font-size:20px}
+  .yd-step output{min-width:78px;text-align:center;font-weight:700}
+  .yd-done{position:sticky;bottom:0;margin:26px -34px 0;padding:16px 34px 28px;background:linear-gradient(transparent,var(--sog-paper) 30%)}
+  .yd-main{display:block;width:100%;min-height:60px;border:0;border-radius:18px;background:var(--sog-accent);color:var(--sog-on)!important;font-size:18px!important;font-weight:600;text-align:center;transition:transform .15s}
+  .yd-alt{display:block;width:100%;min-height:60px;border:0;border-radius:18px;background:var(--sog-card);font-size:18px!important;font-weight:600;text-align:center;transition:transform .15s}
+  :is(.yd-main,.yd-alt):active{transform:scale(.985)}
+  .yd-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:26px;padding-bottom:34px}
+  .yd-kicker{margin:0;color:var(--sog-soft);font-size:17px;font-weight:600}
+  .yd-hero{font-family:${BIG}!important;font-size:64px;font-weight:700;letter-spacing:-.03em;line-height:1;margin:8px 0 14px}
+  .yd-sheet .yd-say{font-size:19px;line-height:1.5;color:var(--sog-ink);margin:0}
+  /* Neben dem Video */
+  .yd-side{margin:0 0 16px;padding:22px;border-radius:22px;background:var(--sog-card)}
+  .yd-side b{display:block;font-family:${BIG};font-size:26px;font-weight:700;letter-spacing:-.015em;line-height:1.1;margin-bottom:6px}
+  .yd-side p{margin:0 0 16px;color:var(--sog-soft);font-size:16px}
+  .yd-side nav{display:grid;gap:8px}
+  .yd-side a,.yd-tickets a{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:6px;min-height:58px;padding:0 16px 0 6px;border-radius:16px;background:var(--sog-paper);font-size:17px;font-weight:600;transition:transform .15s}
+  .yd-side a:hover,.yd-tickets a:hover{background:color-mix(in srgb,var(--sog-ink) 6%,var(--sog-paper))}
+  .yd-side a:active,.yd-tickets a:active{transform:scale(.985)}
+  .yd-side svg,.yd-tickets svg{justify-self:center;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+  .yd-side small,.yd-tickets small{display:block;font-size:14px;font-weight:400;color:var(--sog-soft)}
   html:not([data-yd-related]) .yd-side{display:none}
-  /* Kommentare */
-  .yd-comments{display:block;width:100%;margin:20px 0;min-height:48px;border:1px solid var(--yd-line)!important;border-radius:14px;background:transparent;font-size:15px!important;font-weight:600}
-  .yd-comments:hover{background:var(--yd-card)}
+  .yd-comments{display:block;width:100%;margin:22px 0;min-height:58px;border:0!important;border-radius:18px;background:var(--sog-card)!important;color:var(--sog-ink)!important;font-size:17px!important;font-weight:600;cursor:pointer}
+  .yd-comments:hover{background:color-mix(in srgb,var(--sog-ink) 6%,var(--sog-card))!important}
   html:not([data-yd-comments]) .yd-comments,html[data-yd-open-comments] .yd-comments{display:none}
   /* Ruhige Startseite */
-  .yd-home{position:fixed;inset:56px 0 0 var(--yd-guide,0px);z-index:1;display:grid;place-items:center;padding:24px;background:var(--yt-spec-base-background,#fff)}
-  .yd-home > div{width:min(640px,100%);text-align:center}
-  .yd-home h1{margin:0 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em}
-  .yd-home p{margin:0 0 26px;color:var(--yd-soft);font-size:16px}
-  .yd-home form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:0 0 22px}
-  .yd-home input{height:52px;padding:0 20px;border:1px solid var(--yd-line);border-radius:999px;background:var(--yd-bg);color:var(--yd-ink);font-size:17px;outline:none}
-  .yd-home input:focus{border-color:var(--yd-accent)}
-  .yd-home form button{height:52px;padding:0 24px;border:0;border-radius:999px;background:var(--yd-accent);color:var(--yd-on);font-size:16px;font-weight:600}
-  .yd-home nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+  .yd-home{position:fixed;inset:56px 0 0 var(--yd-guide,0px);z-index:1;overflow:auto;padding:8vh 24px 120px;background:var(--sog-paper)}
+  .yd-home > div{width:min(720px,100%);margin:0 auto}
+  .yd-home .yd-kicker{margin-bottom:8px}
+  .yd-home h1{margin:0 0 30px;font-family:${BIG}!important;font-size:clamp(56px,7vw,88px);font-weight:800;line-height:.9;letter-spacing:-.035em}
+  .yd-home form{position:relative;margin:0 0 34px}
+  .yd-home input{width:100%;height:66px;padding:0 140px 0 26px;border:0;border-radius:33px;background:var(--sog-card);color:var(--sog-ink);font-size:19px;outline:none;box-shadow:0 0 0 1px var(--sog-line)}
+  .yd-home input:focus{box-shadow:0 0 0 2px var(--sog-accent)}
+  .yd-home form button{position:absolute;right:8px;top:8px;height:50px;padding:0 24px;border:0;border-radius:25px;background:var(--sog-accent);color:var(--sog-on);font-size:17px;font-weight:600}
+  .yd-tickets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .yd-tickets a{min-height:84px;border-radius:22px;background:var(--sog-card);font-size:20px;font-weight:700;letter-spacing:-.01em;grid-template-columns:64px 1fr}
+  html[data-yd-calm-motion] .yd-ui,html[data-yd-calm-motion] .yd-ui *{animation:none!important;transition:none!important}
   `;
   function addStyle() {
-    if (document.getElementById('yd-style')) return;
-    const s = document.createElement('style');
-    s.id = 'yd-style';
-    s.textContent = CSS;
-    (document.head || root()).appendChild(s);
+    const s = document.getElementById('yd-style');
+    if (s) return;
+    const n = document.createElement('style');
+    n.id = 'yd-style';
+    n.textContent = CSS;
+    (document.head || root()).appendChild(n);
   }
 
   // ---------- Einstellungen anwenden ----------
-  const FLAGS = ['shorts', 'related', 'endscreen', 'comments', 'previews', 'explore', 'badge', 'calm'];
+  const FLAGS = ['ads', 'shorts', 'related', 'endscreen', 'comments', 'previews', 'explore', 'badge', 'calm'];
   function apply() {
     const h = root();
     if (!h) return;
     for (const f of FLAGS) h.toggleAttribute('data-yd-' + f, !!cfg[f]);
     h.setAttribute('data-yd-start', cfg.start);
     if (cfg.cols) h.setAttribute('data-yd-cols', String(cfg.cols)); else h.removeAttribute('data-yd-cols');
+    h.setAttribute('data-yd-font', cfg.font);
+    h.toggleAttribute('data-yd-own-colors', cfg.theme === 'youtube');
+    h.style.setProperty('--yd-font', FONTS[cfg.font] || FONTS.app);
+    paint();
   }
 
   // ---------- Seiten ----------
@@ -179,11 +264,11 @@
     if (p === '/results') return 'search';
     return 'other';
   };
-  // Shorts als normales Video, Startseite als Abos
+  const homePath = () => (cfg.start === 'abos' ? '/feed/subscriptions' : '/');
   function reroute() {
     const m = /^\/shorts\/([\w-]{6,})/.exec(location.pathname);
     if (m && cfg.shorts) { location.replace('/watch?v=' + m[1]); return true; }
-    if (pageOf() === 'home' && cfg.start === 'abos' && !new URLSearchParams(location.search).has('yd')) { location.replace('/feed/subscriptions'); return true; }
+    if (pageOf() === 'home' && cfg.start === 'abos') { location.replace('/feed/subscriptions'); return true; }
     return false;
   }
   function onPage() {
@@ -194,59 +279,64 @@
     tidy();
   }
 
-  // Erkunden, Trends und „Mehr von YouTube“ in der Seitenleiste
   const GONE = /^(Erkunden|Explore|Trends|Trending|Mehr von YouTube|More from YouTube)$/i;
   function tidy() {
-    for (const s of document.querySelectorAll('ytd-guide-section-renderer')) {
+    for (const s of document.querySelectorAll('ytd-guide-section-renderer:not([data-yd-gone])')) {
       const t = (s.querySelector('#guide-section-title')?.textContent || '').trim();
       const first = (s.querySelector('ytd-guide-entry-renderer #endpoint')?.getAttribute('title') || '').trim();
       if (GONE.test(t) || /^(Trends|Trending|Erkunden|Explore)$/i.test(first)) s.setAttribute('data-yd-gone', '');
     }
-    const page = pageOf();
-    if (page === 'watch') {
-      // Autoplay aus
-      if (cfg.autoplay) {
-        const t = document.querySelector('.ytp-autonav-toggle-button[aria-checked="true"]');
-        if (t && t.offsetParent) t.click();
-      }
-      // Knopf für die Kommentare
-      const c = document.querySelector('ytd-watch-flexy #comments');
-      if (c && !(c.previousElementSibling && c.previousElementSibling.classList.contains('yd-comments'))) {
-        c.parentNode.insertBefore(el('button', { type: 'button', className: 'yd-comments yd-ui', onclick: () => root().setAttribute('data-yd-open-comments', '') }, 'Kommentare zeigen'), c);
-      }
-      // Ruhiger Hinweis, wo sonst die Vorschläge stehen
-      const side = document.querySelector('ytd-watch-flexy #secondary-inner') || document.querySelector('ytd-watch-flexy #secondary');
-      if (side && !side.querySelector(':scope > .yd-side')) {
-        side.insertBefore(el('div', { className: 'yd-side yd-ui' },
-          el('b', {}, 'Keine Vorschläge'),
-          el('p', {}, 'Was als Nächstes kommt, entscheidest du.'),
-          el('nav', {}, el('a', { href: '/feed/subscriptions' }, 'Deine Abos'), el('a', { href: '/playlist?list=WL' }, 'Später ansehen'))), side.firstChild);
-      }
+    root().toggleAttribute('data-yd-theater', !!document.querySelector('ytd-watch-flexy[theater]'));
+    if (pageOf() !== 'watch') return;
+    if (cfg.autoplay) {
+      const t = document.querySelector('.ytp-autonav-toggle-button[aria-checked="true"]');
+      if (t && t.offsetParent) t.click();
+    }
+    const c = document.querySelector('ytd-watch-flexy #comments');
+    if (c && !(c.previousElementSibling && c.previousElementSibling.classList.contains('yd-comments'))) {
+      c.parentNode.insertBefore(el('button', { type: 'button', className: 'yd-comments yd-ui', onclick: () => root().setAttribute('data-yd-open-comments', '') }, 'Kommentare zeigen'), c);
+    }
+    const side = document.querySelector('ytd-watch-flexy #secondary-inner') || document.querySelector('ytd-watch-flexy #secondary');
+    if (side && !side.querySelector(':scope > .yd-side')) {
+      side.insertBefore(el('div', { className: 'yd-side yd-ui' },
+        el('b', {}, 'Keine Vorschläge'),
+        el('p', {}, 'Was als Nächstes kommt, entscheidest du.'),
+        el('nav', {}, ticket('/feed/subscriptions', TV, 'Deine Abos'), ticket('/playlist?list=WL', CLOCKI, 'Später ansehen'))), side.firstChild);
     }
   }
+  const ticket = (href, ic, title, sub) => el('a', { href }, icon(ic), el('span', {}, title, sub ? el('small', {}, sub) : null));
 
   // ---------- Eigene Teile ----------
-  let pill = null;
+  let bar = null;
   let homeBox = null;
+  const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const dateLine = () => { const d = new Date(); return `${DAYS[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}`; };
   function mount() {
     if (!document.body) return;
     addStyle();
-    if (!pill || !pill.isConnected) {
-      pill = el('div', { className: 'yd-pill yd-ui', role: 'status' }, el('span', {}, ''),
-        el('button', { type: 'button', 'aria-label': 'Einstellungen', title: 'Einstellungen', onclick: settings }, icon(GEAR)));
-      document.body.appendChild(pill);
+    if (!bar || !bar.isConnected) {
+      bar = el('nav', { className: 'yd-bar yd-ui', 'aria-label': 'YouTube ohne Sog' },
+        el('button', { type: 'button', 'aria-label': 'Startseite', title: 'Startseite', onclick: () => location.assign(homePath()) }, icon(HOUSE)),
+        el('span', { role: 'status' }, ''),
+        el('button', { type: 'button', 'aria-label': 'Einstellungen', title: 'Einstellungen', onclick: settings }, icon(GEAR, 'yd-gear')));
+      document.body.appendChild(bar);
     }
     showTime();
     if (!homeBox || !homeBox.isConnected) {
-      const q = el('input', { type: 'search', name: 'search_query', placeholder: 'Wonach suchst du?', 'aria-label': 'Suchen', autocomplete: 'off' });
+      const q = el('input', { type: 'search', name: 'search_query', placeholder: 'Thema, Kanal oder Frage', 'aria-label': 'Suchen', autocomplete: 'off' });
       homeBox = el('div', { className: 'yd-home yd-ui' }, el('div', {},
+        el('p', { className: 'yd-kicker' }, dateLine()),
         el('h1', {}, 'Was möchtest du sehen?'),
-        el('p', {}, 'Keine Empfehlungen. Du suchst aus.'),
         el('form', { action: '/results', method: 'get', role: 'search' }, q, el('button', { type: 'submit' }, 'Suchen')),
-        el('nav', {}, el('a', { href: '/feed/subscriptions' }, 'Deine Abos'), el('a', { href: '/playlist?list=WL' }, 'Später ansehen'), el('a', { href: '/feed/playlists' }, 'Playlists'), el('a', { href: '/feed/history' }, 'Verlauf'), el('a', { href: '/feed/channels' }, 'Kanäle'))));
+        el('nav', { className: 'yd-tickets' },
+          ticket('/feed/subscriptions', TV, 'Deine Abos', 'Neues von deinen Kanälen'),
+          ticket('/playlist?list=WL', CLOCKI, 'Später ansehen', 'Was du dir gemerkt hast'),
+          ticket('/feed/playlists', LISTI, 'Playlists', 'Deine Sammlungen'),
+          ticket('/feed/channels', PEOPLE, 'Kanäle', 'Alle deine Abos'))));
       document.body.appendChild(homeBox);
     }
-    const guide = document.querySelector('tp-yt-app-drawer#guide[opened]') ? 240 : document.querySelector('ytd-mini-guide-renderer:not([hidden])') ? 72 : 0;
+    const guide = document.querySelector('tp-yt-app-drawer#guide[opened]') ? 240 : document.querySelector('ytd-mini-guide-renderer[visible], ytd-mini-guide-renderer:not([hidden])') ? 72 : 0;
     homeBox.style.setProperty('--yd-guide', guide + 'px');
   }
 
@@ -257,16 +347,16 @@
   let since = load('since', 0);
   const spent = () => load('days', {})[today()] || 0;
   function showTime() {
-    if (!pill) return;
+    if (!bar) return;
     const s = spent();
-    const left = cfg.limit ? Math.max(0, cfg.limit * 60 - s) : 0;
-    pill.firstChild.textContent = cfg.limit ? `Noch ${clock(left)}` : `Heute ${clock(s)}`;
+    bar.querySelector('span').textContent = cfg.limit ? `Noch ${clock(Math.max(0, cfg.limit * 60 - s))}` : `Heute ${clock(s)}`;
   }
   const playing = () => [...document.querySelectorAll('video')].some((v) => !v.paused && !v.ended && v.readyState > 2);
   function tick() {
     const now = Date.now();
-    if (now - lastTick > 10 * 60e3) since = 0; // länger weg gewesen, die Atempause zählt neu
+    if (now - lastTick > 10 * 60e3) since = 0;
     lastTick = now;
+    paint(); // abends wird es von selbst dunkel
     if (document.visibilityState !== 'visible' || !(playing() || now - lastInput < 60e3)) return;
     const days = load('days', {});
     days[today()] = (days[today()] || 0) + 15;
@@ -291,22 +381,23 @@
     return layer;
   }
   function closeLayer() { if (layer) layer.remove(); layer = null; }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && layer && !layer.dataset.firm) closeLayer(); }, true);
   function breathe() {
-    const m = mins(since);
-    openLayer(el('p', {}, 'Atempause'), el('div', { className: 'yd-big' }, `${m} Minuten`),
-      el('p', {}, 'So lange schaust du schon am Stück. Kurz aufstehen, Wasser trinken, aus dem Fenster schauen?'),
+    openLayer(el('p', { className: 'yd-kicker' }, 'Atempause'), el('div', { className: 'yd-hero' }, `${mins(since)} Minuten`),
+      el('p', { className: 'yd-say' }, 'So lange schaust du schon am Stück. Kurz aufstehen, Wasser trinken, aus dem Fenster schauen?'),
       el('div', { className: 'yd-pair' },
         el('button', { type: 'button', className: 'yd-alt', onclick: () => { since = 0; save('since', 0); closeLayer(); } }, 'Weiter schauen'),
         el('button', { type: 'button', className: 'yd-main', onclick: () => { since = 0; save('since', 0); done(); } }, 'Für jetzt Schluss')));
   }
   function done() {
-    const l = openLayer(el('div', { className: 'yd-big' }, 'Schön.'), el('p', {}, `Heute warst du ${clock(spent())} hier. Du kannst den Tab jetzt zumachen.`),
+    const l = openLayer(el('p', { className: 'yd-kicker' }, dateLine()), el('div', { className: 'yd-hero' }, 'Schön.'),
+      el('p', { className: 'yd-say' }, `Heute warst du ${clock(spent())} hier. Du kannst den Tab jetzt zumachen.`),
       el('div', { className: 'yd-pair' }, el('span'), el('button', { type: 'button', className: 'yd-alt', onclick: closeLayer }, 'Doch noch kurz')));
     l.dataset.firm = '1';
   }
   function stop() {
-    const l = openLayer(el('p', {}, 'Dein Tageslimit'), el('div', { className: 'yd-big' }, 'Für heute reicht es.'),
-      el('p', {}, `Du hast dir ${clock(cfg.limit * 60)} am Tag vorgenommen. Morgen geht es weiter.`),
+    const l = openLayer(el('p', { className: 'yd-kicker' }, 'Dein Tageslimit'), el('div', { className: 'yd-hero' }, 'Für heute reicht es.'),
+      el('p', { className: 'yd-say' }, `Du hast dir ${clock(cfg.limit * 60)} am Tag vorgenommen. Morgen geht es weiter.`),
       el('div', { className: 'yd-pair' },
         el('button', { type: 'button', className: 'yd-alt', onclick: () => { save('more', today()); closeLayer(); } }, 'Heute noch weiter'),
         el('button', { type: 'button', className: 'yd-main', onclick: done }, 'Okay, Schluss')));
@@ -327,22 +418,31 @@
       mark();
       return el('div', { className: 'yd-row yd-col' }, el('span', {}, label, hint ? el('small', {}, hint) : null), box);
     };
-    const step = (key, label, stepBy, max, unit, hint) => {
+    const step = (key, label, by, min, max, unit, hint, zero = 'Aus') => {
       const out = el('output', {});
-      const show = () => { out.textContent = cfg[key] ? `${cfg[key]} ${unit}` : 'Aus'; };
-      const move = (d) => () => { setCfg({ [key]: Math.max(0, Math.min(max, cfg[key] + d * stepBy)) }); show(); showTime(); };
+      const show = () => { out.textContent = cfg[key] ? `${cfg[key]} ${unit}` : zero; };
+      const move = (d) => () => { setCfg({ [key]: Math.max(min, Math.min(max, cfg[key] + d * by)) }); show(); showTime(); };
       show();
       return el('div', { className: 'yd-row' }, el('span', {}, label, hint ? el('small', {}, hint) : null),
         el('div', { className: 'yd-step' }, el('button', { type: 'button', 'aria-label': label + ' weniger', onclick: move(-1) }, '−'), out, el('button', { type: 'button', 'aria-label': label + ' mehr', onclick: move(1) }, '+')));
     };
+    const swatches = () => {
+      const box = el('div', { className: 'yd-swatches', role: 'group', 'aria-label': 'Akzentfarbe' });
+      const mark = () => [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(ACCENTS[i][0] === cfg.accent)));
+      for (const [v, name, c] of ACCENTS) {
+        box.appendChild(el('button', { type: 'button', 'aria-label': name, title: name, style: `background:${c || 'conic-gradient(#b0532c,#3f6b52,#2a6496,#7d4a7b,#b0532c)'}`, onclick: () => { setCfg({ accent: v }); mark(); } }));
+      }
+      mark();
+      return el('div', { className: 'yd-row yd-col' }, el('span', {}, 'Akzentfarbe'), box);
+    };
     const group = (title, ...rows) => el('section', { className: 'yd-set' }, el('h3', {}, title), el('div', { className: 'yd-card' }, ...rows));
-    const reload = () => { closeLayer(); location.reload(); };
     openLayer(
-      el('h2', {}, 'YouTube ohne Sog'),
-      el('p', {}, `Heute ${clock(spent())} hier. Alles hier gilt sofort.`),
+      el('h2', {}, 'Einstellungen'),
+      el('p', {}, `Heute ${clock(spent())} hier. Alles gilt sofort.`),
       group('Startseite',
         seg('start', 'Wenn du YouTube öffnest', [['abos', 'Deine Abos'], ['ruhig', 'Nur Suche'], ['youtube', 'Wie YouTube']], 'Die normale Startseite ist der Empfehlungs-Feed.')),
       group('Weniger Sog',
+        sw('ads', 'Keine Werbekacheln', 'In Suche, Feed und neben dem Video'),
         sw('shorts', 'Keine Shorts', 'Shorts-Links öffnen als normales Video'),
         sw('related', 'Keine Vorschläge neben dem Video'),
         sw('autoplay', 'Autoplay aus', 'Nach dem Video kommt nichts von selbst'),
@@ -352,19 +452,27 @@
         sw('explore', 'Erkunden und Trends ausblenden', 'In der Seitenleiste links'),
         sw('badge', 'Keine Zahl an der Glocke')),
       group('Zeit',
-        step('pause', 'Atempause alle', 5, 120, 'Min.', 'Erinnert dich nach so viel Zeit am Stück'),
-        step('limit', 'Am Tag höchstens', 15, 480, 'Min.', 'Danach eine freundliche Bremse')),
+        step('pause', 'Atempause alle', 5, 0, 120, 'Min.', 'Erinnert dich nach so viel Zeit am Stück'),
+        step('limit', 'Am Tag höchstens', 15, 0, 480, 'Min.', 'Danach eine freundliche Bremse')),
       group('Darstellung',
+        seg('theme', 'Farben', [['auto', 'Abends dunkel'], ['hell', 'Hell'], ['dunkel', 'Dunkel'], ['youtube', 'Wie YouTube']]),
+        step('nightFrom', 'Dunkel ab', 1, 16, 23, 'Uhr', 'Bei „Abends dunkel“, bis morgens um 7'),
+        swatches(),
+        seg('font', 'Schrift', [['app', 'Wie die App'], ['schlicht', 'Schlicht'], ['buch', 'Buch'], ['youtube', 'Wie YouTube']]),
         seg('cols', 'Videos pro Reihe', [[3, '3'], [4, '4'], [5, '5'], [0, 'Wie YouTube']]),
         sw('calm', 'Ruhigere Vorschaubilder', 'Blasse Farben, beim Drüberfahren wieder bunt')),
       group('Über diese App',
-        el('a', { className: 'yd-row yd-link', href: 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js', target: '_blank', rel: 'noopener' }, el('span', {}, 'Neueste Fassung holen', el('small', {}, `Du hast Fassung ${VERSION}`)), '›')),
-      el('div', { className: 'yd-done' }, el('button', { type: 'button', className: 'yd-main', onclick: () => { closeLayer(); if (pageOf() === 'home' && cfg.start === 'abos') reload(); } }, 'Fertig')));
+        el('a', { className: 'yd-row', href: 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js', target: '_blank', rel: 'noopener' }, el('span', {}, 'Neueste Fassung holen', el('small', {}, `Du hast Fassung ${VERSION}`)), '›')),
+      el('div', { className: 'yd-done' }, el('button', { type: 'button', className: 'yd-main', onclick: () => { closeLayer(); if (pageOf() === 'home' && cfg.start === 'abos') location.replace('/feed/subscriptions'); } }, 'Fertig')));
   }
 
   // ---------- Start ----------
   if (reroute()) return;
   function start() {
+    new MutationObserver(() => {
+      const h = root();
+      if (keepDark !== null && cfg.theme !== 'youtube' && h.hasAttribute('dark') !== keepDark) h.toggleAttribute('dark', keepDark);
+    }).observe(root(), { attributes: true, attributeFilter: ['dark'] });
     apply();
     addStyle();
     const go = () => { if (document.body) onPage(); };
@@ -373,7 +481,7 @@
     window.addEventListener('popstate', () => setTimeout(onPage, 50));
     for (const t of ['mousemove', 'keydown', 'wheel', 'click']) window.addEventListener(t, () => { lastInput = Date.now(); }, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', () => root().toggleAttribute('data-yd-full', !!document.fullscreenElement));
-    // Klick auf das YouTube-Logo führt sonst in den Empfehlungs-Feed
+    // Das YouTube-Logo führt sonst in den Empfehlungs-Feed
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('a#logo, ytd-topbar-logo-renderer a, ytd-guide-entry-renderer a[href="/"], ytd-mini-guide-entry-renderer a[href="/"]');
       if (!a || cfg.start !== 'abos' || e.ctrlKey || e.metaKey || e.shiftKey) return;
