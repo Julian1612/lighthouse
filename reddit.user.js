@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      4.9
+// @version      5.0
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -56,7 +56,7 @@
 
   const KEY = 'redditSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'deskLater', 'list', 'channels', 'offline', 'luck', 'stats', 'subs', 'older', 'surprise', 'edition', 'blocked', 'allowed', 'authors', 'liking', 'desk']);
+  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'deskLater', 'list', 'channels', 'offline', 'luck', 'stats', 'subs', 'older', 'surprise', 'edition', 'printed', 'blocked', 'allowed', 'authors', 'liking', 'desk']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -1252,7 +1252,7 @@
     const old = load('surprise', null);
     if (old?.day === dayKey() && old.items.length) return old;
     await loadCommunities().catch(() => []);
-    const past = new Set([...load('seen', []), ...(old?.past || []), ...(old?.items || []).map((v) => v.id)]);
+    const past = new Set([...load('seen', []), ...printedIds(), ...(old?.past || []), ...(old?.items || []).map((v) => v.id)]);
     const items = [];
     let broken = null;
     for (const [label, want, names] of MIX) {
@@ -1434,6 +1434,8 @@
   }
   const edition = () => load('edition', null);
   const isCurrent = (e) => !!e && e.day === editionDay();
+  // Alles, was je in der Zeitung stand: kommt nie wieder hinein. Eigene Liste, damit sie eine neue Ausgabe überlebt.
+  const printedIds = () => new Set([...load('printed', []), ...(edition()?.printed || [])]);
   const isSurprise = (id) => !!edition()?.items.some((v) => v.id === id && v.label);
   // Aus doppelt so vielen Beiträgen kommen die besten für dich. Jeder fünfte Platz gehört Communitys, die du noch nie bewertet hast.
   function favour(list, n) {
@@ -1456,7 +1458,7 @@
       const order = shuffled(names, 'abos');
       const f = { ...feed('', []), sources: [{ path: '/top.json?t=week&limit=100' }, ...order.map((n) => TOP(n, 'week', 15))], only: new Set(names.map(norm)), want: cfg.edition * (verdicts().length >= 3 ? 2 : 1) };
       feeds.delete('');
-      f.ids = new Set(old?.printed || []); // nichts steht zweimal in der Zeitung
+      f.ids = printedIds(); // nichts steht zweimal in der Zeitung
       try {
         await fillBatch(f, true);
         if (f.batches.flat().length < Math.min(8, cfg.edition)) {
@@ -1467,7 +1469,11 @@
       deskFood = f.pool.slice(0, 400);
       items = favour(f.batches.flat(), cfg.edition);
     }
-    const extra = broken?.wait ? [] : await loadSurprise().then((x) => roundRobin(x.items)).catch((e) => { broken = broken || e; return []; });
+    // Letzte Kontrolle: Was schon einmal gedruckt war oder doppelt dasteht, fliegt raus
+    const before = printedIds();
+    const fresh = (v) => { if (before.has(v.id)) return false; before.add(v.id); return true; };
+    items = items.filter(fresh);
+    const extra = (broken?.wait ? [] : await loadSurprise().then((x) => roundRobin(x.items)).catch((e) => { broken = broken || e; return []; })).filter(fresh);
     sortDesks([...items, ...deskFood]);
     if (!items.length && !extra.length) {
       if (old && !broken?.login) return; // lieber die Zeitung von gestern als gar keine
@@ -1484,7 +1490,9 @@
     const keep = new Set(maybe.filter((v, i) => good[i] > 0).slice(0, 6));
     if (best && best[0] === lead) keep.add(lead);
     const all = [...items, ...extra].map((v) => { const { rel, rank, skip, ...x } = v; return keep.has(v) ? x : { ...x, img: undefined, ratio: undefined }; });
-    save('edition', { day: editionDay(), no: (old?.no || 0) + 1, lead: lead.id, items: all, printed: [...(old?.printed || []), ...all.map((v) => v.id)].slice(-600) });
+    const printed = [...new Set([...load('printed', []), ...(old?.printed || []), ...all.map((v) => v.id)])].slice(-4000);
+    save('printed', printed);
+    save('edition', { day: editionDay(), no: (old?.no || 0) + 1, lead: lead.id, items: all, printed: printed.slice(-600) });
   }
   const isGerman = (t) => /[äöüß]|\b(der|die|das|und|nicht|ist|ein|ich|mit)\b/i.test(t);
   // Foto oder Grafik? Grafiken und Bildschirmfotos haben große Flächen in genau einer Farbe.
@@ -2014,7 +2022,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.9';
+  const VERSION = '5.0';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
