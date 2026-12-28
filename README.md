@@ -11,6 +11,14 @@ Ruhige Leseansichten für Safari auf dem iPhone. Kein endloser Feed, kein Sog, d
 | Hacker News | Eine Auslese im Terminal-Look, zweimal am Tag | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.user.js) |
 | arXiv | Ein Seminar des Tages: wenige gute Paper, kurz erklärt und vorgelesen | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv.user.js) |
 
+## Am Computer
+
+Für Chrome und andere Desktop-Browser gibt es leichtere Fassungen. Die Seite bleibt die gewohnte, nur ohne das, was einen hineinzieht. Am Computer nur diese installieren, nicht die iPhone-Fassung derselben Seite.
+
+| Skript | Was es daraus macht | Installieren |
+| --- | --- | --- |
+| YouTube Desktop | Abos als Start, keine Shorts, keine Vorschläge neben dem Video, kein Autoplay, Kommentare auf Klick, Zeitanzeige und Atempause | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js) |
+
 ## Einrichten
 
 1. Tampermonkey aus dem App Store laden und in Safari erlauben.

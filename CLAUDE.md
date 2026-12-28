@@ -21,6 +21,7 @@ Arbeite direkt auf `main`. Mach vorher `git pull`.
   sed '/==\/UserScript==/q' wikipedia.user.js > wikipedia.meta.js
   sed '/==\/UserScript==/q' hackernews.user.js > hackernews.meta.js
   sed '/==\/UserScript==/q' arxiv.user.js > arxiv.meta.js
+  sed '/==\/UserScript==/q' youtube-desktop.user.js > youtube-desktop.meta.js
   ```
 
   Bei `pcs.user.js` genauso, wenn sie sich ändert.
