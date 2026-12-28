@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      4.6
+// @version      4.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -56,7 +56,7 @@
 
   const KEY = 'redditSog.';
   // Merkliste, Kanäle und Einstellungen liegen in Tampermonkey, die Zähler nur im Browser
-  const DURABLE = new Set(['cfg', 'list', 'channels', 'offline', 'stats', 'subs', 'older', 'surprise', 'edition', 'blocked', 'allowed', 'authors', 'liking', 'desk']);
+  const DURABLE = new Set(['cfg', 'list', 'channels', 'offline', 'luck', 'stats', 'subs', 'older', 'surprise', 'edition', 'blocked', 'allowed', 'authors', 'liking', 'desk']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -1986,7 +1986,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.6';
+  const VERSION = '4.7';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2015,11 +2015,51 @@
     } }, 'Neueste Fassung holen', note);
   }
 
+  // ───────────── Schlag irgendwo auf: ein guter Beitrag aus sorgfältig gewählten Communitys ─────────────
+  // Nur Orte, an denen gründlich geschrieben und streng moderiert wird. Dazu müssen viele Leute den Beitrag gut gefunden haben.
+  const LUCK_MAX = 10;
+  const LUCK_SUBS = ['AskHistorians', 'askscience', 'AskEconomics', 'AskSocialScience', 'askphilosophy', 'AskAnthropology', 'linguistics',
+    'DepthHub', 'TrueReddit', 'longreads', 'Foodforthought', 'AskEngineers', 'explainlikeimfive', 'TrueAskReddit'];
+  const luckNow = () => { const o = load('luck', null); return o?.day === dayKey() ? o : { day: dayKey(), n: 0, had: o?.had || [] }; };
+  let luckPool = [];
+  const worthIt = (d, v) => !v.skip && !v.out && !v.doubt && v.type !== 'media' && !d.distinguished && (d.score || 0) >= 300 && (d.num_comments || 0) >= 15
+    && (d.upvote_ratio ?? 1) >= 0.85 && !/meta|announce|mod ?post|ankündigung/i.test(`${d.link_flair_text || ''} ${d.title || ''}`);
+  async function drawLuck() {
+    const had = new Set([...luckNow().had, ...load('seen', [])]);
+    luckPool = luckPool.filter((v) => !had.has(v.id));
+    for (let tries = 0; !luckPool.length && tries < 3; tries += 1) {
+      const sub = LUCK_SUBS[Math.floor(Math.random() * LUCK_SUBS.length)];
+      const r = await api(TOP(sub, Math.random() < 0.5 ? 'year' : 'all', 50).path);
+      luckPool = (r?.data?.children || []).map((c) => c.data).filter(Boolean).map((d) => [d, readPost(d)])
+        .filter(([d, v]) => worthIt(d, v) && !had.has(v.id)).map(([, v]) => v).sort(() => Math.random() - 0.5);
+    }
+    return luckPool.shift() || null;
+  }
+  const luckState = (n) => (n >= LUCK_MAX ? `Alle ${LUCK_MAX} für heute gesehen` : n ? `Heute ${n} von ${LUCK_MAX} gesehen` : 'Ein guter Beitrag aus ruhigen, gründlichen Communitys');
+  function luckButton() {
+    const state = el('small', {}, luckState(luckNow().n));
+    const b = btn(['Schlag irgendwo auf', state], async () => {
+      const o = luckNow();
+      if (o.n >= LUCK_MAX || b.disabled) return;
+      b.disabled = true;
+      state.textContent = 'Ich suche dir etwas Gutes';
+      try {
+        const v = await drawLuck();
+        if (!v) throw new Error('leer');
+        save('luck', { day: o.day, n: o.n + 1, had: [...o.had, v.id].slice(-500) });
+        open(v, true);
+      } catch { state.textContent = 'Gerade nichts gefunden, versuch es gleich noch mal'; }
+      b.disabled = false;
+    });
+    b.disabled = luckNow().n >= LUCK_MAX;
+    return b;
+  }
+
   function door() {
     const input = el('input', { type: 'search', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, placeholder: 'Thema oder Frage', 'aria-label': 'Suche', enterkeyhint: 'search' });
     const form = el('form', {}, input, el('button', { type: 'submit' }, 'Suchen'));
     form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); const sub = /^\/?r\/([A-Za-z0-9_]{2,24})\/?$/i.exec(q); if (sub) go(`/r/${sub[1]}/`); else if (q) go('/search/?q=' + encodeURIComponent(q)); });
-    return [el('h1', {}, 'Was möchtest du wissen?'), freshCard(), form, el('button', { type: 'button', className: 'sog-issue', onclick: goSubs }, crest(), el('span', { className: 'sog-name', 'aria-hidden': 'true' }, nameplate()), el('b', {}, 'Heutige Ausgabe'), el('small', {}, issueState())),
+    return [el('h1', {}, 'Was möchtest du wissen?'), freshCard(), form, el('button', { type: 'button', className: 'sog-issue', onclick: goSubs }, crest(), el('span', { className: 'sog-name', 'aria-hidden': 'true' }, nameplate()), el('b', {}, 'Heutige Ausgabe'), el('small', {}, issueState())), luckButton(),
       el('button', { type: 'button', className: 'sog-ticket', onclick: openShelf }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, pileState()))),
       ...(reviewDue() ? [btn('Deine Woche im Rückblick', review)] : [])];
   }
