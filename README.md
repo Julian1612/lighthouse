@@ -9,6 +9,7 @@ Ruhige Leseansichten für Safari auf dem iPhone. Kein endloser Feed, kein Sog, d
 | Wikipedia | Ein Lexikon mit neuem Wissen, viermal am Tag | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js) |
 | ProCyclingStats | Eine verständliche Radsport-Seite | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js) |
 | Hacker News | Eine Auslese im Terminal-Look, zweimal am Tag | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.user.js) |
+| arXiv | Ein Seminar des Tages: wenige gute Paper, kurz erklärt und vorgelesen | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv.user.js) |
 
 ## Einrichten
 
