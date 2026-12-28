@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.5
+// @version      2.6
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -903,6 +903,7 @@ html:not([data-vl=skin]) .v-hint{display:none!important}
 #vl a.v-win{transition:transform .2s cubic-bezier(.3,1.4,.5,1)}#vl a.v-win:active{transform:scale(.985)}
 .v-star.v-burst{animation:v-pop .55s cubic-bezier(.3,1.8,.5,1)}
 @keyframes v-pop{35%{transform:scale(.65)}70%{transform:scale(1.3) rotate(12deg)}}
+.v-photo{animation:v-fade .5s ease-out}@keyframes v-fade{from{opacity:0;transform:scale(1.04)}}
 }`;
 
   // main.ts
@@ -1104,15 +1105,38 @@ ${link(e.href)}`.trim() }).toString();
   }
   var section = (title, say, ...kids) => el("section", { class: "v-sec" }, el("header", {}, el("h2", { class: "d" }, title)), say && el("p", { class: "v-say" }, say), ...kids);
   var more = (href, t) => href && el("a", { class: "v-more", href }, t);
-  function photo(src, box, bib) {
+  // Porträt eines Fahrers: steht es nicht auf der Seite, holt es das Skript einmal von seiner Fahrerseite und merkt es sich
+  var WEEK = 7 * 864e5;
+  async function faceOf(who) {
+    const key = plainPath(who);
+    const all = load("faces", {});
+    const known = all[key];
+    if (known && (known.s || Date.now() - known.at < WEEK)) return known.s;
+    const r = await fetch(key, { credentials: "include" });
+    if (!r.ok) throw new Error(String(r.status));
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const s = Array.from(doc.querySelectorAll("img")).map(picture).find((x) => /rider/i.test(x) && !/flag|icon|logo|shirt|jersey/i.test(x)) || "";
+    const keep = Object.entries({ ...load("faces", {}), [key]: { s, at: Date.now() } }).sort((a, b) => b[1].at - a[1].at).slice(0, 400);
+    save("faces", Object.fromEntries(keep));
+    return s;
+  }
+  function photo(src, box, bib, who) {
     const plate = () => el("div", { class: "v-bib d", "aria-hidden": "true" }, bib);
-    if (!src) {
-      put(box, plate());
+    const pic = (s) => {
+      const i = el("img", { class: "v-photo", src: s, alt: "" });
+      i.addEventListener("error", () => swap(i, plate()));
+      return i;
+    };
+    if (src) {
+      put(box, pic(src));
       return;
     }
-    const i = el("img", { class: "v-photo", src, alt: "" });
-    i.addEventListener("error", () => swap(i, plate()));
-    put(box, i);
+    const p = plate();
+    put(box, p);
+    if (who && kindOf(plainPath(who)) === "rider") faceOf(who).then((s) => {
+      if (s && p.isConnected) swap(p, pic(s));
+    }).catch(() => {
+    });
   }
   function winner(r) {
     const [a, ...rest] = r.podium;
@@ -1124,7 +1148,7 @@ ${link(e.href)}`.trim() }).toString();
       return el("span", { class: "v-dot", style: `--at:${edge.toFixed(1)}%;--i:${i}` }, String(i + 1));
     });
     const box = el("div", { class: "in" }, el("a", { class: "race", href: r.href }, r.race), el("p", { class: "meta" }, [isWomen(r) ? "Frauen" : "", r.cls ? classOf(r.cls).short : "", ago(r.ago)].filter(Boolean).join(", ")), r.sub && el("p", { class: "meta" }, r.sub));
-    photo(r.img, box, "1");
+    photo(r.img, box, "1", a.href);
     put(box, el("a", { class: "who", href: a.href }, el("small", {}, `${flagOf(a.flag)} ${a.first}`.trim()), el("span", { class: "d", lang: "nl" }, a.last)));
     return el("article", { class: "v-win" }, box, el(
       "div",
@@ -1275,7 +1299,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.5";
+  var VERSION = "2.6";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
