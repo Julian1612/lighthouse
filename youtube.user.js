@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.3
+// @version      5.4
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -52,7 +52,7 @@
   const SUBS = '/feed/subscriptions';
   const KEY = 'ohneSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking']);
+  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -868,7 +868,7 @@
   // Ein neuer Besuch beginnt am Eingang. Links zu einem Video und Suchen dürfen direkt aufgehen.
   function newVisit() {
     freshVisit();
-    if (isWatch()) askIntent();
+    if (isWatch() && !stamm().on) askIntent();
     else if (isSubs()) go('/');
   }
 
@@ -2161,7 +2161,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.3';
+  const VERSION = '5.4';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2190,7 +2190,116 @@
     } }, 'Neueste Fassung holen', note);
   }
 
+  // ───────────── Stammsender: ein Lieblingskanal ganz oben, große Bilder, festes Zeitkonto ─────────────
+  // Gedacht für Menschen, die einfach ihren Kanal schauen wollen (zum Beispiel Opa). Einschalten unter dem Zahnrad.
+  const STAMM0 = { on: false, handle: '@autodoktoren', id: '', idFor: '', limit: 120 };
+  const stamm = () => ({ ...STAMM0, ...load('stamm', {}) });
+  const setStamm = (x) => save('stamm', { ...load('stamm', {}), ...x });
+  const stammLeft = () => { const s = stamm(); const t = today(); return s.limit ? Math.max(0, s.limit * 60 - t.watch - t.browse) : Infinity; };
+  let stammFeed = null;
+  let stammLoading = false;
+  async function stammLoad() {
+    const s = stamm();
+    const cached = load('stammFeed', null);
+    if (cached && cached.handle === s.handle && Date.now() - cached.at < 3600e3) return cached;
+    let id = s.idFor === s.handle ? s.id : '';
+    if (!id) {
+      const h = s.handle.trim();
+      id = /(UC[\w-]{22})/.exec(h)?.[1] || '';
+      if (!id) {
+        const path = /^https?:/.test(h) ? new URL(h).pathname : '/' + (h.startsWith('@') ? h : '@' + h);
+        const html = await viaTool('https://www.youtube.com' + path);
+        id = /"externalId":"(UC[\w-]{22})"/.exec(html)?.[1] || /channel_id=(UC[\w-]{22})/.exec(html)?.[1] || '';
+      }
+      if (!id) throw new Error('Kanal nicht gefunden');
+      setStamm({ id, idFor: s.handle });
+    }
+    // YouTube erlaubt hier keinen DOMParser (Trusted Types), darum per Muster gelesen
+    const xml = await viaTool('https://www.youtube.com/feeds/videos.xml?channel_id=' + id);
+    const unxml = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const tag = (t, name) => unxml(new RegExp(`<${name}>([^]*?)</${name}>`).exec(t)?.[1] || '');
+    const name = tag(xml.split('<entry>')[0], 'title').replace(/\s*[-–]\s*offizieller Kanal\s*$/i, '').trim();
+    const items = xml.split('<entry>').slice(1).map((e) => {
+      const href = /<link rel="alternate" href="([^"]+)"/.exec(e)?.[1] || '';
+      return { id: tag(e, 'yt:videoId'), short: href.includes('/shorts/'), title: calm(tag(e, 'title')), at: Date.parse(tag(e, 'published')) || 0 };
+    }).filter((v) => v.id && !v.short);
+    const feed = { at: Date.now(), handle: s.handle, name, items };
+    save('stammFeed', feed);
+    return feed;
+  }
+  const playMark = () => { const ns = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(ns, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M8 5.5v13l10.5-6.5Z'); s.append(p); return s; };
+  function ago(at) {
+    const d = Math.floor((Date.now() - at) / 864e5);
+    if (!at) return '';
+    if (d < 1) return 'heute';
+    if (d < 2) return 'gestern';
+    if (d < 14) return `vor ${d} Tagen`;
+    if (d < 60) return `vor ${Math.round(d / 7)} Wochen`;
+    return `vor ${Math.round(d / 30)} Monaten`;
+  }
+  function stammView() {
+    const h = new Date().getHours();
+    const head = [el('p', { className: 'sog-stamm-date' }, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })),
+      el('h1', {}, h < 11 ? 'Guten Morgen!' : h < 18 ? 'Guten Tag!' : 'Guten Abend!')];
+    if (!stammFeed) {
+      if (!stammLoading) {
+        stammLoading = true;
+        stammLoad().then((x) => { stammFeed = x; }, (e) => { stammFeed = { error: e.message || 'Fehler', items: [] }; })
+          .finally(() => { stammLoading = false; if (pageName() === 'home') renderRoom(true); });
+      }
+      return [...head, el('p', { className: 'sog-stamm-left' }, 'Die Sendungen werden geholt …')];
+    }
+    if (stammFeed.error || !stammFeed.items.length) {
+      return [...head, el('p', {}, `Der Kanal ließ sich gerade nicht laden${stammFeed.error ? ` (${stammFeed.error})` : ''}. Unter dem Zahnrad steht, welcher Kanal eingestellt ist.`),
+        btn('Nochmal versuchen', () => { stammFeed = null; save('stammFeed', null); renderRoom(true); }, true)];
+    }
+    const seen = new Set(load('seen', []));
+    const left = stammLeft();
+    const pic = (id, big) => el('img', { className: 'sog-pic', src: `https://i.ytimg.com/vi/${id}/${big ? 'hqdefault' : 'mqdefault'}.jpg`, alt: '', loading: big ? 'eager' : 'lazy' });
+    const open = (v) => () => go('/watch?v=' + v.id);
+    const [first, ...rest] = stammFeed.items;
+    const shot = el('span', { className: 'sog-stamm-shot' }, pic(first.id, true), el('span', { className: 'sog-stamm-play' }, playMark()));
+    if (Date.now() - first.at < 7 * 864e5 && !seen.has(first.id)) shot.append(el('span', { className: 'sog-stamm-new' }, 'Neu'));
+    return [...head,
+      el('p', { className: 'sog-stamm-left' }, left === Infinity ? `Heute ${mins(today().watch + today().browse)} geschaut` : left > 0 ? `Noch ${mins(left)} für heute` : 'Für heute ist die Zeit um'),
+      el('button', { type: 'button', className: 'sog-stamm-big', onclick: open(first) }, shot,
+        el('span', { className: 'sog-stamm-text' }, el('small', {}, [stammFeed.name, ago(first.at)].filter(Boolean).join(' · ')), el('strong', {}, first.title))),
+      el('h2', { className: 'sog-stamm-h' }, 'Ältere Folgen'),
+      el('div', { className: 'sog-stamm-grid' }, ...rest.map((v) => el('button', { type: 'button', className: 'sog-stamm-tile', onclick: open(v) },
+        el('span', { className: 'sog-stamm-shot' }, pic(v.id)),
+        el('span', { className: 'sog-stamm-text' }, el('strong', {}, v.title), el('small', {}, ago(v.at) + (seen.has(v.id) ? ' · gesehen' : '')))))),
+    ];
+  }
+  // Ist das Zeitkonto leer, kommt ein freundlicher Schluss statt YouTube
+  function stammStop() {
+    stopVideo();
+    openLayer(el('h2', {}, 'Für heute ist Schluss'),
+      el('p', {}, `Du hast heute ${mins(stamm().limit * 60)} geschaut. Morgen gibt es wieder Neues${stammFeed?.name ? ` von ${stammFeed.name}` : ''}.`),
+      btn('Einstellungen', settings));
+  }
+  const STAMM_CSS = `
+  .sog-stamm-date{margin:0 0 2px!important;font-size:18px!important;color:var(--sog-soft)!important}
+  .sog-stamm-left{font-size:19px!important;font-weight:600}
+  .sog-ui button.sog-stamm-big,.sog-ui button.sog-stamm-tile{display:flex;flex-direction:column;width:100%;padding:0;margin:0;border:0;border-radius:22px;overflow:hidden;background:var(--sog-card);color:var(--sog-ink);text-align:left}
+  .sog-ui button.sog-stamm-big{margin:6px 0 14px}
+  .sog-stamm-shot{position:relative;display:block;aspect-ratio:16/9;background:var(--sog-line)}
+  .sog-stamm-shot img.sog-pic{display:block!important;width:100%;height:100%;object-fit:cover}
+  .sog-stamm-play{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;background:rgba(255,253,247,.94);display:flex;align-items:center;justify-content:center}
+  .sog-stamm-play svg{width:32px;height:32px;fill:#2f2c27}
+  .sog-stamm-new{position:absolute;left:12px;top:12px;padding:5px 12px;border-radius:12px;background:var(--sog-card);color:var(--sog-ink);font-size:16px;font-weight:700}
+  .sog-stamm-text{display:flex;flex-direction:column;gap:4px;padding:14px 16px 16px}
+  .sog-stamm-text small{font-size:16px;color:var(--sog-soft)}
+  .sog-stamm-big strong{font-size:23px;line-height:1.25}
+  .sog-stamm-h{margin:10px 0 10px!important;font-size:22px!important}
+  .sog-stamm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .sog-ui button.sog-stamm-tile{border-radius:18px}
+  .sog-stamm-tile .sog-stamm-text{padding:10px 12px 14px}
+  .sog-stamm-tile strong{font-size:17px;line-height:1.3;font-weight:600;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .sog-stamm-tile small{font-size:15px}
+  `;
+
   function doorView() {
+    if (stamm().on) return stammView();
     const input = el('input', { type: 'search', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, placeholder: 'Thema oder Frage', 'aria-label': 'Suche', enterkeyhint: 'search' });
     const form = el('form', {}, input, el('button', { type: 'submit' }, 'Suchen'));
     form.addEventListener('submit', (e) => {
@@ -2315,8 +2424,23 @@
     });
 
     const none = (t) => [el('p', {}, t)];
+    // Stammsender: an/aus, Kanal, Zeitkonto
+    const st = stamm();
+    const chIn = el('input', { type: 'text', value: st.handle, autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': 'Lieblingskanal', placeholder: '@kanal oder Link zum Kanal' });
+    chIn.addEventListener('change', () => { setStamm({ handle: chIn.value.trim() || STAMM0.handle }); stammFeed = null; save('stammFeed', null); });
+    const limitOut = el('output', {}, st.limit ? `${st.limit} Min.` : 'frei');
+    const limitStep = (dir) => () => { const x = Math.min(300, Math.max(0, stamm().limit + dir * 15)); setStamm({ limit: x }); limitOut.textContent = x ? `${x} Min.` : 'frei'; };
+    const stamBox = [
+      el('h3', {}, 'Stammsender'),
+      el('p', {}, 'Ein Lieblingskanal ganz oben, große Bilder, ein festes Zeitkonto. Keine Atempausen, keine Fragen vor dem Video.'),
+      el('button', { type: 'button', className: st.on ? 'sog-main' : 'sog-alt', 'aria-pressed': String(st.on), onclick: () => { setStamm({ on: !stamm().on }); stammFeed = null; settings(); } },
+        st.on ? 'Stammsender ist an' : 'Stammsender einschalten', el('small', {}, st.on ? 'Tippen zum Ausschalten' : 'Dein Tagesprogramm bleibt erhalten')),
+      el('div', { className: 'sog-row' }, el('span', {}, 'Lieblingskanal'), chIn),
+      el('div', { className: 'sog-row' }, el('span', {}, 'Am Tag höchstens'), el('div', { className: 'sog-step' },
+        el('button', { type: 'button', 'aria-label': 'Weniger Zeit', onclick: limitStep(-1) }, '−'), limitOut,
+        el('button', { type: 'button', 'aria-label': 'Mehr Zeit', onclick: limitStep(1) }, '+')))];
     openLayer(
-      el('h2', {}, 'Einstellungen'), freshButton(), btn('Mein Rückblick', review), ...rows,
+      el('h2', {}, 'Einstellungen'), freshButton(), ...stamBox, el('h3', {}, 'Allgemein'), btn('Mein Rückblick', review), ...rows,
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : none('Noch leer.')),
       el('h3', {}, 'Kanäle, zum Umsortieren antippen'), ...(channels.length ? channels : none('Noch keine einsortiert.')),
       el('h3', {}, 'KI-Filter'),
@@ -2482,7 +2606,8 @@
     const t = today();
     const kind = isWatch() ? kindOf(currentVideo()) || category() : null;
     if (bar.dataset.open !== (isWatch() ? '1' : '')) bar.dataset.open = isWatch() ? '1' : '';
-    set(clock, isWatch() ? (soon(true) ? 'Atempause' : shortMins(t.watch + t.browse)) : soon(false) ? 'Gleich Atempause' : (kind ? LABEL[kind] + ', heute ' : 'Heute ') + mins(t.watch + t.browse));
+    if (stamm().on && stamm().limit) set(clock, `Noch ${shortMins(stammLeft())}`);
+    else set(clock, isWatch() ? (soon(true) ? 'Atempause' : shortMins(t.watch + t.browse)) : soon(false) ? 'Gleich Atempause' : (kind ? LABEL[kind] + ', heute ' : 'Heute ') + mins(t.watch + t.browse));
     const q = pageName() === 'search' ? new URLSearchParams(location.search).get('search_query') : isWatch() ? currentVideo().q : '';
     set(goal, q ? `Deine Frage: ${q}` : '');
     goal.style.display = q ? '' : 'none';
@@ -2609,6 +2734,7 @@
     onNav();
     updateLight();
     if (layer) return;
+    if (stamm().on && stammLeft() <= 0) { stammStop(); return; }
     const v = mainVideo();
     const playing = isWatch() && v && !v.paused;
     if (playing) {
@@ -2622,6 +2748,7 @@
     updateBar();
     if (pageName() === 'shelf') renderShelf();
     if (pageName() === 'subs' && !isCurrent(program())) sweepSoon();
+    if (stamm().on) return; // im Stammsender keine Atempausen, dafür das Zeitkonto
     const run = load('run', { watch: 0, browse: 0 });
     // Beim Schauen erst am Videoende, nur bei sehr langen Videos mittendrin
     if (run.browse >= cfg.browseMin * 60 && !playing) breathe();
@@ -2633,7 +2760,7 @@
   function start() {
     document.documentElement.dataset.sogPage = pageName();
     updateLight();
-    (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS));
+    (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS + STAMM_CSS));
     new MutationObserver(sweepSoon).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     setInterval(tick, 1000);
     setInterval(watchSheets, 300);
