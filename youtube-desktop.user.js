@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.5
+// @version      1.6
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.5';
+  const VERSION = '1.6';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -31,7 +31,7 @@
     try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* egal */ }
   };
   const CFG0 = {
-    start: 'abos', ads: true, shorts: true, related: true, endscreen: true, autoplay: true, comments: true, previews: true, explore: true, badge: true, guide: true, shelves: true, endless: true,
+    start: 'abos', ads: true, shorts: true, related: true, endscreen: true, autoplay: true, comments: true, previews: true, explore: true, badge: true, guide: true, shelves: true, endless: true, about: true,
     calm: false, cols: 3, portion: 12, pause: 30, limit: 0, theme: 'auto', accent: '', font: 'app', nightFrom: 19,
   };
   let cfg = { ...CFG0, ...load('cfg', {}) };
@@ -155,9 +155,9 @@
   html[data-yd-shorts] ytd-guide-entry-renderer:has(a[title="Shorts"]),
   html[data-yd-shorts] :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer):has(a[href^="/shorts"]),
   html[data-yd-shorts] :is(yt-tab-shape[tab-title="Shorts"],yt-chip-cloud-chip-renderer:has([title="Shorts"])){display:none!important}
-  html[data-yd-shorts] [data-yd-short]{display:none!important}
+  html[data-yd-shorts] [data-yd-short],[data-yd-nix]{display:none!important}
   html[data-yd-related] ytd-watch-flexy #related{display:none!important}
-  html[data-yd-endscreen] :is(.ytp-ce-element,.html5-endscreen,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-fullscreen-grid,.ytp-fullscreen-grid-peeking,.ytp-suggestion-set,.ytp-cards-teaser,.ytp-pause-overlay){display:none!important}
+  html[data-yd-endscreen] :is(.ytp-ce-element,.html5-endscreen,.ytp-endscreen-content,.ytp-autonav-endscreen-countdown-overlay,.ytp-fullscreen-grid,.ytp-fullscreen-grid-stills-container,.ytp-fullscreen-grid-expand-button,.ytp-suggestion-set,.ytp-cards-teaser,.ytp-pause-overlay){display:none!important}
   html[data-yd-comments]:not([data-yd-open-comments]) ytd-watch-flexy #comments{display:none!important}
   html[data-yd-previews] :is(ytd-video-preview,#video-preview,ytd-moving-thumbnail-renderer,#mouseover-overlay,ytd-thumbnail-overlay-loading-preview-renderer){display:none!important}
   html[data-yd-explore] ytd-guide-section-renderer[data-yd-gone]{display:none!important}
@@ -180,10 +180,13 @@
   html:not([data-yd-own-colors]) :is(#voice-search-button button,ytd-masthead #voice-search-button .yt-spec-button-shape-next){background:color-mix(in srgb,var(--sog-ink) 9%,var(--sog-card))!important;color:var(--sog-ink)!important}
   html:not([data-yd-own-colors]) :is(ytd-tabbed-page-header,ytd-tabbed-page-header #page-header-container,ytd-tabbed-page-header #tabs-container,tp-yt-app-header #tabs-inner-container,ytd-tabbed-page-header tp-yt-app-header){background:var(--sog-paper)!important}
   /* Mehr Luft: weniger auf einmal, größer */
-  html:not([data-yd-cols="0"]) ytd-rich-grid-renderer{--ytd-rich-grid-item-margin:32px!important;--ytd-rich-grid-row-margin:20px!important;--ytd-rich-grid-gutter-margin:32px!important;max-width:1640px;margin:0 auto!important}
+  html:not([data-yd-cols="0"]) ytd-rich-grid-renderer{--ytd-rich-grid-item-margin:32px!important;--ytd-rich-grid-row-margin:40px!important;--ytd-rich-grid-gutter-margin:32px!important;max-width:1640px;margin:0 auto!important}
   html:not([data-yd-own-colors]) ytd-rich-item-renderer #video-title,html:not([data-yd-own-colors]) yt-lockup-view-model h3{font-size:18px!important;line-height:1.3!important}
   ytd-search ytd-section-list-renderer{max-width:1180px;margin:0 auto}
   html[data-yd-endless] [data-yd-later]{display:none!important}
+  .yd-about{flex:none!important;width:100%;max-width:100%;max-height:5.8em;margin:8px 0 0;color:var(--sog-soft);font-family:var(--yd-font);font-size:14.5px;line-height:1.45;display:-webkit-box!important;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:text;white-space:normal}
+  .yd-about.yd-wait{min-height:2.9em;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--sog-ink) 6%,transparent),transparent);background-size:200% 100%;animation:yd-shimmer 1.4s infinite;border-radius:8px}
+  @keyframes yd-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
   /* Kein endloses Scrollen: Nachschub erst auf Klick */
   html[data-yd-endless] :is(ytd-browse,ytd-search) ytd-continuation-item-renderer:not([data-yd-go]){display:none!important}
   .yd-more{display:block;text-align:center;flex:0 0 100%;grid-column:1/-1;width:min(560px,calc(100% - 32px));min-height:60px;margin:28px auto 40px;border:0;border-radius:18px;background:var(--sog-card);color:var(--sog-ink);font-size:17px!important;font-weight:600;cursor:pointer;transition:transform .15s}
@@ -211,11 +214,13 @@
   /* Die Leiste unten */
   .yd-bar{position:fixed;left:50%;bottom:16px;z-index:2300;transform:translateX(-50%);display:flex;align-items:center;gap:6px;width:min(400px,calc(100vw - 32px));padding:0 8px;border-radius:30px;background:var(--sog-bar);color:var(--sog-barInk);box-shadow:0 10px 30px rgba(0,0,0,.22);white-space:nowrap;font-family:system-ui,-apple-system,'SF Pro Text','Segoe UI','Helvetica Neue',sans-serif;animation:yd-bar-in .65s cubic-bezier(.2,1.25,.3,1) both}
   @keyframes yd-bar-in{from{opacity:0;transform:translate(-50%,24px)}}
+  /* Vollbild: das Video deckt immer alles ab, nichts zum Wegscrollen */
+  html[data-yd-full] :is(#movie_player,#ytd-player,ytd-player,#container.ytd-player,.html5-video-container,video){border-radius:0!important}
   html[data-yd-full] .yd-bar,html[data-yd-page="watch"][data-yd-theater] .yd-bar{display:none}
   .yd-bar{transition:opacity .25s,translate .25s}
   html:has(#movie_player:hover) .yd-bar{opacity:0;translate:0 24px;pointer-events:none}
   /* Platz unter dem Inhalt, damit die Leiste nichts verdeckt */
-  ytd-page-manager{padding-bottom:110px!important}
+  html:not([data-yd-full]) ytd-page-manager{padding-bottom:110px!important}
   /* Sicherheitsnetz: YouTubes verschlüsselte Farbnamen kennen unsere Farben nicht */
   html:not([data-yd-own-colors]) :is(ytd-watch-metadata h1 yt-formatted-string,ytd-watch-metadata #channel-name a,ytd-watch-metadata #description,ytd-comment-view-model #content-text,ytd-comment-view-model #author-text,ytd-comment-view-model #author-text span,ytd-comments-header-renderer,ytd-guide-entry-renderer #endpoint,ytd-guide-entry-renderer .title,#guide-section-title){color:var(--sog-ink)!important}
   html:not([data-yd-own-colors]) :is(ytd-comment-view-model #published-time-text a,ytd-comment-view-model #vote-count-middle,ytd-comment-replies-renderer #more-replies button,ytd-watch-metadata #info){color:var(--sog-soft)!important}
@@ -275,7 +280,7 @@
   html:not([data-yd-related]) .yd-side{display:none}
   .yd-comments{display:block;width:100%;margin:22px 0;min-height:58px;border:0!important;border-radius:18px;background:var(--sog-card)!important;color:var(--sog-ink)!important;font-size:17px!important;font-weight:600;cursor:pointer}
   .yd-comments:hover{background:color-mix(in srgb,var(--sog-ink) 6%,var(--sog-card))!important}
-  html:not([data-yd-comments]) .yd-comments,html[data-yd-open-comments] .yd-comments{display:none}
+  html[data-yd-nocomments] :is(.yd-comments,ytd-watch-flexy #comments),html:not([data-yd-comments]) .yd-comments,html[data-yd-open-comments] .yd-comments{display:none}
   /* Ruhige Startseite */
   .yd-home{position:fixed;inset:56px 0 0 var(--yd-guide,0px);z-index:1;overflow:auto;padding:8vh 24px 120px;background:var(--sog-paper)}
   .yd-home > div{width:min(720px,100%);margin:0 auto}
@@ -346,6 +351,11 @@
     }
     root().toggleAttribute('data-yd-theater', !!document.querySelector('ytd-watch-flexy[theater]'));
     moreButtons();
+    addAbouts();
+    // „Erstellen“ oben rechts braucht hier niemand
+    for (const b of document.querySelectorAll('ytd-masthead #end :is(button,a)[aria-label="Erstellen"], ytd-masthead #end :is(button,a)[aria-label="Create"]')) {
+      (b.closest('ytd-topbar-menu-button-renderer,ytd-button-renderer,yt-button-view-model,button-view-model') || b).setAttribute('data-yd-nix', '');
+    }
     // „Nein danke“ für YouTube, damit das Pop-up nicht wiederkommt
     if (cfg.ads) for (const m of document.querySelectorAll('ytd-mealbar-promo-renderer:not([data-yd-no])')) {
       const no = m.querySelector('#dismiss-button button, #dismiss-button a, #dismiss-button');
@@ -363,6 +373,8 @@
       if (t && t.offsetParent) t.click();
     }
     const c = document.querySelector('ytd-watch-flexy #comments');
+    // Keine Kommentare möglich: dann auch keinen Knopf dafür
+    root().toggleAttribute('data-yd-nocomments', !!(c && c.querySelector('ytd-message-renderer') && !c.querySelector('ytd-comment-thread-renderer')));
     if (c && !(c.previousElementSibling && c.previousElementSibling.classList.contains('yd-comments'))) {
       c.parentNode.insertBefore(el('button', { type: 'button', className: 'yd-comments yd-ui', onclick: () => root().setAttribute('data-yd-open-comments', '') }, 'Kommentare zeigen'), c);
     }
@@ -403,6 +415,79 @@
     const say = `Du hast ${n - hidden} gesehen. Mehr nur, wenn du willst.`;
     if (moreBtn.lastChild.textContent !== say) moreBtn.lastChild.textContent = say;
     if (after.nextSibling !== moreBtn) after.parentNode.insertBefore(moreBtn, after.nextSibling);
+  }
+  // Kurzbeschreibung unter jedem Video, damit man vorher weiß, worum es geht
+  const abouts = new Map(Object.entries(JSON.parse(sessionStorage.getItem('yd:about') || '{}')));
+  let clientVersion = '';
+  let aboutRunning = 0;
+  const aboutQueue = [];
+  function cleanAbout(t) {
+    const keep = [];
+    for (let line of String(t || '').split('\n')) {
+      line = line.trim();
+      if (!line || /https?:\/\/|www\.|^[#@*►▶👉➡]|^\d{1,2}:\d{2}|abonnier|instagram|tiktok|facebook|patreon|newsletter|affiliate|werbung|sponsor|merch|discount|rabatt|code\b|links?:|folge uns|follow/i.test(line)) continue;
+      keep.push(line.replace(/\s+#\S+/g, ''));
+      if (keep.join(' ').length > 420) break;
+    }
+    let s = keep.join(' ').replace(/\s+/g, ' ').trim();
+    if (s.length > 300) {
+      const cut = s.slice(0, 300);
+      const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+      s = end > 120 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + ' …';
+    }
+    return s;
+  }
+  function findVersion() {
+    if (clientVersion) return clientVersion;
+    for (const sc of document.scripts) {
+      const m = /"INNERTUBE_CLIENT_VERSION":"([\d.]+)"/.exec(sc.textContent || '');
+      if (m) return (clientVersion = m[1]);
+    }
+    return '2.20251215.01.00';
+  }
+  async function fetchAbout(id) {
+    const r = await fetch('/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoId: id, context: { client: { clientName: 'WEB', clientVersion: findVersion(), hl: 'de', gl: 'DE' } } }),
+    });
+    const j = await r.json();
+    return cleanAbout(j?.videoDetails?.shortDescription);
+  }
+  function pumpAbout() {
+    while (aboutRunning < 3 && aboutQueue.length) {
+      const [id, p] = aboutQueue.shift();
+      aboutRunning++;
+      fetchAbout(id).then((t) => {
+        abouts.set(id, t);
+        try { sessionStorage.setItem('yd:about', JSON.stringify(Object.fromEntries([...abouts].slice(-400)))); } catch { /* egal */ }
+        fillAbout(p, t);
+      }).catch(() => { abouts.set(id, ''); fillAbout(p, ''); }).finally(() => { aboutRunning--; pumpAbout(); });
+    }
+  }
+  function fillAbout(p, t) {
+    p.classList.remove('yd-wait');
+    if (t) p.textContent = t; else p.hidden = true;
+  }
+  function addAbouts() {
+    if (!cfg.about) { for (const p of document.querySelectorAll('.yd-about')) p.remove(); return; }
+    const pg = document.querySelector('ytd-page-manager > ytd-browse:not([hidden])');
+    if (!pg || pageOf() === 'home') return;
+    for (const it of pg.querySelectorAll('ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer:not([data-yd-later])')) {
+      if (!it.offsetParent) continue;
+      const a = it.querySelector('a[href*="/watch?v="]');
+      const id = a && new URL(a.href, location.origin).searchParams.get('v');
+      if (!id) continue;
+      const host = it.querySelector('.yt-lockup-metadata-view-model__text-container, .ytLockupMetadataViewModelTextContainer, yt-lockup-metadata-view-model > div:last-of-type, #meta');
+      if (!host) continue;
+      const old = host.querySelector(':scope > .yd-about');
+      if (old && old.dataset.id === id) continue;
+      if (old) old.remove();
+      const p = el('p', { className: 'yd-about yd-wait', 'data-id': id });
+      p.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true);
+      host.appendChild(p);
+      if (abouts.has(id)) fillAbout(p, abouts.get(id)); else { aboutQueue.push([id, p]); }
+    }
+    pumpAbout();
   }
   // Das Menü links: nur deine Wege, kein Erkunden
   function ways() {
@@ -567,6 +652,7 @@
         sw('guide', 'Ruhiges Menü statt Seitenleiste', 'Volle Breite, das Menü zeigt nur deine Wege'),
         sw('shelves', 'Keine Einschübe in der Suche', 'Kein „Relevanteste“, „Für dich“, „Mehr anzeigen“'),
         sw('endless', 'Kein endloses Scrollen', 'Weitere Videos erst auf Klick'),
+        sw('about', 'Kurzbeschreibung unter Videos', 'In Abos und auf Kanälen, damit du vorher weißt, worum es geht'),
         sw('explore', 'Erkunden und Trends ausblenden', 'Falls du YouTubes Seitenleiste nutzt'),
         sw('badge', 'Keine Zahl an der Glocke')),
       group('Zeit',
@@ -597,6 +683,8 @@
     window.addEventListener('popstate', () => setTimeout(onPage, 50));
     for (const t of ['mousemove', 'keydown', 'wheel', 'click']) window.addEventListener(t, () => { lastInput = Date.now(); }, { passive: true, capture: true });
     document.addEventListener('fullscreenchange', () => root().toggleAttribute('data-yd-full', !!document.fullscreenElement));
+    // YouTube lässt im Vollbild nach unten scrollen, dort lägen Vorschläge: Mausrad dort aus
+    window.addEventListener('wheel', (e) => { if (document.fullscreenElement && pageOf() === 'watch' && !e.target.closest?.('.ytp-settings-menu,.ytp-panel,.yd-ui')) { e.preventDefault(); e.stopPropagation(); } }, { passive: false, capture: true });
     // Das YouTube-Logo führt sonst in den Empfehlungs-Feed
     document.addEventListener('click', (e) => {
       if (cfg.guide && e.target.closest && e.target.closest('#guide-button, ytd-masthead #guide-icon')) {
@@ -614,7 +702,7 @@
     setInterval(tick, 15e3);
     setInterval(() => { if (document.body) { mount(); tidy(); } }, 1500);
     let queued = false;
-    new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; moreButtons(); }); })
+    new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; moreButtons(); addAbouts(); }); })
       .observe(document.documentElement, { childList: true, subtree: true });
   }
   if (root()) start();
