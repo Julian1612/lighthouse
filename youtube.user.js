@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.1
+// @version      5.2
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -52,7 +52,7 @@
   const SUBS = '/feed/subscriptions';
   const KEY = 'ohneSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'check', 'films', 'liking']);
+  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -1772,10 +1772,38 @@
     direct = 'done';
     sweepSoon();
   }
+  // Alles, was je im Programm lief: kommt nie wieder hinein
+  const printedIds = () => new Set([...load('printed', []), ...(program()?.printed || [])]);
+  // Grobe Themen nach dem Titel, damit nicht ein Thema den ganzen Tag füllt
+  const TOPICS = [
+    ['Geld', /aktie|börse|boerse|etf|dividend|invest|sparen|spar\w*|geld|finanz|vermögen|rente|zins|krypto|bitcoin|depot|stock|market|money|finance|wealth|portfolio|inflation|immobilie|steuer/i],
+    ['Technik', /\b(ki|ai)\b|künstliche|gpt|claude|iphone|apple|android|software|programm|code|coding|linux|computer|\bpc\b|chip|laptop|tech|robot/i],
+    ['Wissen', /wissenschaft|science|physik|physics|chemie|biolog|universum|space|weltraum|nasa|planet|forschung|research|mathe|math|evolution/i],
+    ['Geschichte', /geschichte|history|histor|krieg|\bwar\b|antike|mittelalter|römer|empire|\breich\b/i],
+    ['Politik', /politik|politic|\bwahl|election|regierung|kanzler|präsident|president|trump|merz|afd|cdu|spd|grüne|bundestag|nato|ukraine|russland|china|\busa\b/i],
+    ['Sport', /\brad|radsport|bike|cycling|tour de|fußball|fussball|football|\blauf|marathon|training|workout|fitness|sport|triathlon/i],
+    ['Gesundheit', /gesund|health|schlaf|sleep|ernährung|nutrition|abnehmen|diät|arzt|doctor|krank|psych|stress/i],
+    ['Essen', /koch|rezept|recipe|cook|essen|food|backen|baking|küche|kitchen|kaffee|coffee/i],
+    ['Reise', /reise|travel|urlaub|trip|wander|hiking|camping|vanlife/i],
+    ['Musik', /musik|music|song|album|gitarre|guitar|piano|klavier|konzert/i],
+  ];
+  const subjectOf = (v) => TOPICS.find(([, re]) => re.test(v.title || ''))?.[0] || '';
+  // Ordnet so um, dass jedes Thema erst einmal, dann zweimal drankommt. Der Rest bleibt hinten in der alten Reihenfolge.
+  function spread(list) {
+    const count = {};
+    const out = [];
+    let rest = list;
+    for (const cap of [1, 2]) {
+      const later = [];
+      for (const v of rest) { const t = subjectOf(v); if (!t || (count[t] || 0) < cap) { out.push(v); if (t) count[t] = (count[t] || 0) + 1; } else later.push(v); }
+      rest = later;
+    }
+    return [...out, ...rest];
+  }
   // Wer kommt infrage? Stufe 0 passt ganz, 1 stand schon mal im Programm, 2 ist noch keine 24 Stunden alt
   function candidates() {
     const seen = new Set(load('seen', []));
-    const printed = new Set(program()?.printed || []);
+    const printed = printedIds();
     const n = { seen: 0, short: 0, live: 0, fresh: 0, printed: 0 };
     const pool = [];
     for (const v of found.values()) {
@@ -1784,8 +1812,9 @@
       if (seen.has(v.id) || v.pct >= 90) { n.seen += 1; continue; }
       if (v.live) { n.live += 1; continue; }
       if (v.dur && (isShort(v) || seconds(v.dur) > LONGEST)) { n.short += 1; continue; }
-      const lvl = isFresh(v) ? 2 : printed.has(v.id) ? 1 : 0;
-      if (lvl === 2) n.fresh += 1; else if (lvl) n.printed += 1;
+      if (printed.has(v.id)) { n.printed += 1; continue; } // stand schon im Programm: nie zweimal
+      const lvl = isFresh(v) ? 2 : 0;
+      if (lvl === 2) n.fresh += 1;
       pool.push({ ...v, lvl });
     }
     return { pool, n, names: new Set(pool.filter((v) => !v.lvl && v.dur).map((v) => norm(v.channel))).size };
@@ -1837,19 +1866,21 @@
     };
     const line = queue(pool.filter((v) => !v.lvl), new Set());
     await take(line.filter((v) => kindOf(v) === 'fun'), 1);
-    const main = line.filter((v) => kindOf(v) !== 'fun');
+    const main = spread(line.filter((v) => kindOf(v) !== 'fun'));
     // Ein Platz bleibt für einen Kanal, den du noch nie bewertet hast
     const slot = cfg.program - items.length - 1;
     if (verdicts().length >= 3 && slot > 0 && !main.slice(0, slot + 1).some(isNew)) { const i = main.findIndex(isNew); if (i > 0) main.splice(slot, 0, ...main.splice(i, 1)); }
     await take(main, cfg.program - items.length);
     // Zu wenig übrig? Dann lieber Älteres aus früheren Programmen oder Frisches als eine leere Seite
     const want = Math.min(3, cfg.program);
-    for (const lvl of [1, 2]) {
+    for (const lvl of [2]) {
       if (items.length >= want) break;
       await take(queue(pool.filter((v) => v.lvl === lvl && !items.some((x) => x.id === v.id)), new Set(items.map((x) => norm(x.channel)))), want - items.length);
     }
     if (!items.length) { trouble = 'empty'; return; }
-    save('program', { day: programDay(), no: (old?.no || 0) + 1, told: true, items, film: chooseFilm(items)?.id || '', printed: [...(old?.printed || []), ...items.map((v) => v.id)].slice(-400) });
+    const printed = [...new Set([...load('printed', []), ...(old?.printed || []), ...items.map((v) => v.id)])].slice(-3000);
+    save('printed', printed);
+    save('program', { day: programDay(), no: (old?.no || 0) + 1, told: true, items, film: chooseFilm(items)?.id || '', printed: printed.slice(-400) });
     const film = items.find((v) => v.id === program().film);
     if (film) logFilm(film, programDay());
   }
@@ -2118,7 +2149,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.1';
+  const VERSION = '5.2';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.0
+// @version      5.1
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -1445,6 +1445,15 @@
     const rest = list.filter((v) => !fresh.includes(v)).slice(0, n - fresh.length);
     return list.filter((v) => rest.includes(v) || fresh.includes(v));
   }
+  // Abwechslung: Kein Ressort bekommt mehr als ein Viertel der Plätze. Reicht es sonst nicht, wird aufgefüllt.
+  function mixed(list, n) {
+    const cap = Math.max(2, Math.ceil(n / 4));
+    const count = {};
+    const out = [];
+    const later = [];
+    for (const v of list) { const k = rubricOf(v); if ((count[k] || 0) < cap) { out.push(v); count[k] = (count[k] || 0) + 1; } else later.push(v); }
+    return [...out, ...later];
+  }
   // Reihum aus jeder Gruppe, damit beim Kürzen nichts ganz wegfällt
   const roundRobin = (list) => { const g = new Map(); for (const v of list) g.set(v.label, [...(g.get(v.label) || []), v]); const q = [...g.values()]; const out = []; while (q.some((x) => x.length)) for (const x of q) if (x.length) out.push(x.shift()); return out; };
   async function printEdition() {
@@ -1467,7 +1476,7 @@
         }
       } catch (e) { broken = e; }
       deskFood = f.pool.slice(0, 400);
-      items = favour(f.batches.flat(), cfg.edition);
+      items = favour(mixed(f.batches.flat(), cfg.edition), cfg.edition);
     }
     // Letzte Kontrolle: Was schon einmal gedruckt war oder doppelt dasteht, fliegt raus
     const before = printedIds();
@@ -2022,7 +2031,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.0';
+  const VERSION = '5.1';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
