@@ -18,6 +18,7 @@ Für Chrome und andere Desktop-Browser gibt es leichtere Fassungen. Die Seite bl
 | Skript | Was es daraus macht | Installieren |
 | --- | --- | --- |
 | YouTube Desktop | Abos als Start, keine Shorts, keine Vorschläge neben dem Video, kein Autoplay, Kommentare auf Klick, Zeitanzeige und Atempause | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js) |
+| Wikipedia Desktop | Nachfrage, wenn du dich von Link zu Link verlierst, mit deinem Weg zurück; Merkliste, keine Spendenbanner, Zeitanzeige und Atempause | [Installieren](https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.user.js) |
 
 ## Einrichten
 
