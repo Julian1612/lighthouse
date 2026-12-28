@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      4.8
+// @version      4.9
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -42,10 +42,8 @@
   const LIST_MAX = 15;          // Plätze auf der Merkliste
   const PROGRAM_HOUR = 6;       // dann beginnt ein neues Programm
   const LONGEST = 150 * 60;     // längere Videos kommen nicht ins Programm
-  const TABLE = 3;              // Videos hinter „Mir ist langweilig“
   const INTENT_GAP = 30 * 60e3; // nach so langer Pause beginnt der Besuch wieder am Eingang
   const RESET_GAP = 15 * 60e3;  // danach zählt die Atempause wieder ab null
-  const PODCASTS = { 'Apple Podcasts': 'podcasts://', Spotify: 'spotify://', Overcast: 'overcast://', 'Pocket Casts': 'pktc://' };
   const KEEP_CAPS = new Set(['NASA', 'HTML', 'HTTP', 'HTTPS', 'JSON', 'YAML', 'CKAD', 'CKA', 'CKS', 'CNCF', 'AWS',
     'GCP', 'API', 'CPU', 'GPU', 'USB', 'SSD', 'RAM', 'DIY', 'USA', 'EU', 'UK', 'UN', 'KI', 'AI', 'TV', 'PC', 'VfB',
     'BMW', 'VW', 'ARD', 'ZDF', 'SWR', 'WDR', 'NDR', 'ARTE', 'FTP', 'VO2', 'UCI', 'ADHS', 'ADHD', 'DNA', 'II', 'III', 'IV']);
@@ -333,7 +331,6 @@
   .sog-bar span.sog-clock{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sog-share svg{stroke-linecap:round}
   .sog-ui.sog-bar[data-open="1"] .sog-strip{gap:2px}
-  .sog-ui.sog-bar[data-open="1"] button.sog-home{min-width:0;padding:0 7px}
   .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
   html[data-sog-typing] .sog-bar{display:none!important}
   .sog-bar::after{content:'';position:absolute;top:100%;left:0;right:0;height:160px;background:inherit}
@@ -471,7 +468,7 @@
   .sog-ui .sog-save .sog-vh{position:absolute;inset:0;opacity:0;overflow:hidden;font-size:9px;line-height:46px;white-space:nowrap}
   .sog-show .sog-foot > :first-child:not(.sog-save){margin-right:auto}
   .sog-show .sog-foot .sog-save{margin-right:-12px}.sog-show .sog-foot{gap:0}
-  .sog-show .sog-foot .sog-share{margin-right:auto}
+  .sog-show .sog-foot .sog-share{margin-right:-6px}
 
   /* Der Hauptfilm als Plakat */
   .sog-show[data-place="film"]{border:0;padding:16px 0 0}
@@ -537,22 +534,36 @@
   .sog-ui .sog-keep button.sog-save{width:52px;min-height:60px;color:var(--sog-ink)}.sog-keep .sog-save svg{width:25px;height:25px}
 
   .sog-fresh:empty{display:none}.sog-fresh .sog-main small{display:block;color:inherit;opacity:.85}
-  /* Leiste: schwebt, wie bei der Radsport-Seite */
-  .sog-bar{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:0 8px;border:0;border-radius:30px;overflow:hidden;background:var(--sog-ink);color:var(--sog-paper);max-width:480px;margin:0 auto}
-  .sog-bar::after{display:none}
-  .sog-bar button{min-height:60px;min-width:44px;font-weight:600;font-size:16px;color:inherit;padding:0 12px;white-space:nowrap}
-  html[data-sog-page="watch"] .sog-bar button{padding:0 9px}
-  html[data-sog-night="1"] .sog-bar{background:color-mix(in srgb,var(--sog-card) 88%,var(--sog-ink));color:var(--sog-ink)}
   .sog-ui.sog-end,.sog-checkup{border:0;border-radius:22px}.sog-ui.sog-end strong{font-weight:700;font-size:22px}.sog-ui.sog-end button{border-radius:24px;font-weight:600}
-  .sog-bar span{font-size:15px;color:inherit}
-  .sog-goal{padding:14px 14px 0;color:inherit;font-weight:600}
   html[data-sog-page="watch"] body{padding-bottom:120px!important}
-  .sog-room{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
   .sog-circle{box-shadow:0 0 0 26px color-mix(in srgb,var(--sog-accent) 22%,transparent),0 0 0 56px color-mix(in srgb,var(--sog-accent) 10%,transparent);margin:74px auto 84px}
   @media (prefers-reduced-motion:no-preference){
     .sog-in .sog-box{animation:sog-in .45s cubic-bezier(.2,.8,.2,1)}
     @keyframes sog-in{from{opacity:0;transform:translateY(14px)}}
   }
+  /* ── Einheitliche Bedienung, in allen Apps gleich ── */
+  .sog-bar{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:0 8px;border:0;border-radius:30px;overflow:hidden;max-width:480px;margin:0 auto;
+    background:var(--sog-ink);color:var(--sog-paper);box-shadow:0 10px 30px rgba(0,0,0,.18);-webkit-backdrop-filter:none;backdrop-filter:none}
+  :is(html[data-sog-night="1"],html[data-sog-dark]) .sog-bar{background:color-mix(in srgb,var(--sog-card) 88%,var(--sog-ink));color:var(--sog-ink)}
+  .sog-bar::after{display:none}
+  .sog-ui.sog-bar,.sog-ui.sog-bar *{font-family:system-ui,-apple-system,'SF Pro Text','Helvetica Neue',sans-serif;letter-spacing:0}
+  .sog-ui.sog-bar button{min-height:60px;min-width:44px;padding:0 12px;font-size:16px;font-weight:600;color:inherit;background:none;white-space:nowrap}
+  .sog-ui.sog-bar span{font-size:15px;color:inherit}
+  .sog-ui.sog-bar .sog-goal{padding:14px 14px 0;font-size:16px;font-weight:600;color:inherit}
+  .sog-ui.sog-bar button.sog-home{display:flex;align-items:center;justify-content:center;min-width:52px;padding:0}
+  .sog-ui.sog-bar button[aria-label="Einstellungen"]{display:flex;align-items:center;justify-content:center;min-width:56px;padding:0}
+  .sog-home svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+  .sog-ui.sog-bar .sog-mark button.sog-save{width:46px;min-width:46px;color:inherit!important}
+  .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
+  .sog-ui.sog-bar .sog-mark button.sog-save svg{width:25px;height:25px}
+  .sog-room{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  .sog-ui button.sog-save svg{width:24px;height:24px;stroke-width:1.7}
+  .sog-ui button.sog-ticket{display:grid;grid-template-columns:104px 1fr;width:100%;min-height:116px;padding:0;margin:0 0 10px;border:0;border-radius:22px;overflow:hidden;background:var(--sog-card);color:var(--sog-ink);text-align:left;transition:transform .15s}
+  .sog-ticket:active{transform:scale(.985)}
+  .sog-ticket .sog-art{display:flex;align-items:center;justify-content:center;background:var(--sog-accent);color:var(--sog-paper)}
+  .sog-ticket .sog-art svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+  .sog-ticket > span:last-child{align-self:center;min-width:0;padding:16px 20px;font-size:21px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+  .sog-ticket small{display:block;margin-top:5px;font-size:16px;font-weight:400;line-height:1.35;color:var(--sog-soft)}
   `;
 
   function el(tag, props = {}, ...kids) {
@@ -1165,7 +1176,7 @@
       ...(ai === 'maybe' ? [el('span', { className: 'sog-k' }, 'KI-Verdacht')] : ai === 'open' ? [el('span', { className: 'sog-k' }, 'Nicht auf KI geprüft')] : []));
     a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(v, direct); });
     const b = saveButton(v, () => toggleList(v));
-    const side = el('div', { className: 'sog-side' }, b);
+    const side = el('div', { className: 'sog-side' }, b, shareButton(v.title, 'https://youtu.be/' + v.id));
     if (pageName() === 'search') {
       // Zufälliges Standbild aus dem Video, nicht das gestaltete Vorschaubild
       const n = [...v.id].reduce((x, c) => x + c.charCodeAt(0), 0) % 3 + 1;
@@ -1289,7 +1300,7 @@
     if (room?.dataset.view === 'program') { room.remove(); room = null; }
     if (pageName() !== 'home') { room?.remove(); room = null; return; }
     if (room?.isConnected && !force) return;
-    const box = el('div', { className: 'sog-box' }, ...(roomView === 'bored' ? boredView() : roomView === 'list' ? listView() : doorView()));
+    const box = el('div', { className: 'sog-box' }, ...(roomView === 'list' ? listView() : doorView()));
     const next = el('main', { className: 'sog-ui sog-room', 'data-home': roomView }, box);
     const top = room?.isConnected && room.dataset.home === roomView ? room.scrollTop : 0;
     room?.remove();
@@ -1953,7 +1964,7 @@
     a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(v); });
     const on = onList(v.id);
     const card = el('div', { className: 'sog-show', 'data-mood': String(rated(v.id)), 'data-place': place, 'data-done': String(done) }, a, ...(place === 'film' && (done || filmEntry(v.id)?.opened) ? [rateRow(v.id, 'Wie war der Hauptfilm?')] : []),
-      el('div', { className: 'sog-foot' }, ...(done ? [el('span', {}, '✓ Gesehen')] : [saveButton(v, () => toggleList(v))]), shareButton(v.title, 'https://youtu.be/' + v.id), ...(place === 'film' ? [] : [thumbs(v, false, (r) => { card.dataset.mood = String(r); })])),
+      el('div', { className: 'sog-foot' }, el('span', {}, done ? '✓ Gesehen' : ''), ...(place === 'film' ? [] : [thumbs(v, false, (r) => { card.dataset.mood = String(r); })]), shareButton(v.title, 'https://youtu.be/' + v.id), ...(done ? [] : [saveButton(v, () => toggleList(v))])),
       ...(place === 'film' ? [el('button', { type: 'button', className: 'sog-link', onclick: filmBook }, 'Filmbuch ansehen')] : []));
     return card;
   }
@@ -2079,7 +2090,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.8';
+  const VERSION = '4.9';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2120,55 +2131,9 @@
       el('h1', {}, 'Was möchtest du wissen?'), freshCard(), form,
       el('button', { type: 'button', className: 'sog-ticket', onclick: goSubs }, art(programDay(), 208, 240), el('span', {}, 'Heute im Programm', el('small', {}, programState()))),
       el('button', { type: 'button', className: 'sog-ticket', onclick: openShelf }, art('Merkliste', 208, 240), el('span', {}, 'Deine Merkliste', el('small', {}, listState()))),
-      btn('Mir ist langweilig', show('bored')),
       ...(reviewDue() ? [btn('Deine Woche im Rückblick', review)] : [])];
   }
 
-  // Öffnet die App. Klappt das nicht, führt der App Store sicher hin, dort steht dann „Öffnen“.
-  function openBookBeat() {
-    const gone = () => { if (document.hidden) { stop(); if (help) closeLayer(); } };
-    let help = false;
-    const timer = setTimeout(() => {
-      if (document.hidden || layer) return;
-      help = true;
-      openLayer(el('h2', {}, 'Ist BookBeat nicht aufgegangen?'),
-        el('a', { className: 'sog-main', href: 'https://apps.apple.com/de/app/id1056652614' }, 'Über den App Store öffnen'),
-        btn('Zurück', () => { stop(); closeLayer(); }));
-    }, 2500);
-    const stop = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', gone); window.removeEventListener('pagehide', stop); };
-    document.addEventListener('visibilitychange', gone);
-    window.addEventListener('pagehide', stop);
-    location.href = 'bookbeat://';
-  }
-  function webUrl(text) {
-    if (!text) return null;
-    try {
-      const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text);
-      return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : null;
-    } catch { return null; }
-  }
-  function boredView() {
-    const o = load('offline', {});
-    const paper = webUrl(o.paper);
-    const app = PODCASTS[o.podcast] ? o.podcast : 'Apple Podcasts';
-    const books = () => openLayer(
-      el('h2', {}, 'Viel Spaß beim Lesen.'),
-      el('p', {}, o.book ? `Zehn Seiten „${o.book}“. Leg das Handy ruhig weg.` : 'Zehn Seiten. Leg das Handy ruhig weg.'),
-      btn('YouTube schließen', leave, true), btn('Zurück', closeLayer));
-    const link = (href, ...kids) => el('a', { className: 'sog-alt', href }, ...kids);
-    const items = list().slice(0, TABLE);
-    return [
-      el('h1', {}, 'Worauf hast du wirklich Lust?'),
-      btn(['Lies zehn Seiten', el('small', {}, o.book || 'in deinem Buch')], books),
-      paper ? link(paper, 'Lies die Zeitung', el('small', {}, new URL(paper).hostname.replace(/^www\./, '')))
-        : btn(['Lies die Zeitung', el('small', {}, 'Adresse noch eintragen')], settings),
-      btn(['Hör ein Hörbuch', el('small', {}, 'BookBeat')], openBookBeat),
-      link(PODCASTS[app], 'Hör einen Podcast', el('small', {}, app)),
-      el('h3', {}, 'Oder etwas von deiner Merkliste'),
-      ...(items.length ? [...items.map((v) => makeCard(v, true)), ...(list().length > TABLE ? [btn('Ganze Merkliste ansehen', openShelf)] : [])]
-        : [el('p', {}, 'Noch leer. Tipp bei einem Video auf das Lesezeichen, dann liegt es beim nächsten Mal hier.')]),
-      btn('Zurück zum Eingang', show('door'))];
-  }
 
   // ───────────── Mein Rückblick ─────────────
   function review() {
@@ -2260,17 +2225,6 @@
         el('button', { type: 'button', 'aria-label': label + ' mehr', onclick: change(1) }, '+')));
     });
 
-    const o = load('offline', {});
-    const keep = (k) => (e) => { o[k] = e.target.value.trim(); save('offline', o); };
-    const field = (label, k, placeholder) => {
-      const i = el('input', { type: 'text', value: o[k] || '', placeholder, autocapitalize: k === 'paper' ? 'none' : 'sentences' });
-      i.addEventListener('input', keep(k));
-      return el('label', {}, label, i);
-    };
-    const sel = el('select', {}, ...Object.keys(PODCASTS).map((n) => el('option', { value: n }, n)));
-    sel.value = PODCASTS[o.podcast] ? o.podcast : 'Apple Podcasts';
-    sel.addEventListener('change', keep('podcast'));
-
     const channels = Object.entries(load('channels', {})).filter(([, c]) => c.kind || c.rare !== undefined).sort((a, b) => a[1].name.localeCompare(b[1].name, 'de')).map(([, c]) => {
       const b = el('button', { type: 'button' }, LABEL[c.kind] || 'Neutral');
       b.addEventListener('click', () => {
@@ -2292,9 +2246,6 @@
     const none = (t) => [el('p', {}, t)];
     openLayer(
       el('h2', {}, 'Einstellungen'), freshButton(), btn('Mein Rückblick', review), ...rows,
-      el('h3', {}, 'Wenn dir langweilig ist'),
-      field('Dein aktuelles Buch', 'book', 'Titel'), field('Deine Zeitung', 'paper', 'zum Beispiel zeit.de'),
-      el('label', {}, 'Deine Podcast-App', sel),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : none('Noch leer.')),
       el('h3', {}, 'Kanäle, zum Umsortieren antippen'), ...(channels.length ? channels : none('Noch keine einsortiert.')),
       el('h3', {}, 'KI-Filter'),
@@ -2418,6 +2369,15 @@
   }
 
   // ───────────── Eigene Leiste unten ─────────────
+  // Haus-Symbol: zurück zum Eingang
+  function homeIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    for (const d of ['M3.500 11 12 3.800 20.500 11', 'M5.800 9.300V20.200h4.400v-5.600h3.600v5.600h4.400V9.300']) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
+    return s;
+  }
   function gear() {
     const ns = 'http://www.w3.org/2000/svg';
     const s = document.createElementNS(ns, 'svg');
@@ -2439,7 +2399,7 @@
       mark = el('span', { className: 'sog-mark' });
       goal = el('div', { className: 'sog-goal' });
       bar = el('nav', { className: 'sog-ui sog-bar', 'aria-label': 'Bibliothek' }, goal,
-        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', onclick: goHome }, 'Eingang'), clock, mark,
+        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', 'aria-label': 'Eingang', onclick: goHome }, homeIcon()), clock, mark,
           el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
     }
     if (!bar.isConnected) document.documentElement.append(bar);

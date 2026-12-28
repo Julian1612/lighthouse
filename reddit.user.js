@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      4.5
+// @version      4.6
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -46,10 +46,8 @@
   const OLDER_AM = 3;           // so oft geht „Ältere laden“ vor 12 Uhr
   const OLDER_PM = 1;           // und so oft ab 12 Uhr
   const EDITION_HOUR = 6;       // dann erscheint die neue Ausgabe
-  const TABLE = 3;
   const INTENT_GAP = 30 * 60e3;
   const RESET_GAP = 15 * 60e3;
-  const PODCASTS = { 'Apple Podcasts': 'podcasts://', Spotify: 'spotify://', Overcast: 'overcast://', 'Pocket Casts': 'pktc://' };
   const KEEP_CAPS = new Set(['NASA', 'HTML', 'HTTP', 'HTTPS', 'JSON', 'YAML', 'CKAD', 'CKA', 'CKS', 'CNCF', 'AWS',
     'GCP', 'API', 'CPU', 'GPU', 'USB', 'SSD', 'RAM', 'DIY', 'USA', 'EU', 'UK', 'UN', 'KI', 'AI', 'TV', 'PC', 'VfB',
     'BMW', 'VW', 'ARD', 'ZDF', 'SWR', 'WDR', 'NDR', 'ARTE', 'FTP', 'VO2', 'UCI', 'ADHS', 'ADHD', 'DNA', 'II', 'III', 'IV']);
@@ -226,7 +224,6 @@
   .sog-bar span.sog-clock{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sog-share svg{stroke-linecap:round}
   .sog-ui.sog-bar[data-open="1"] .sog-strip{gap:2px}
-  .sog-ui.sog-bar[data-open="1"] button.sog-home{min-width:0;padding:0 7px}
   .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
 
   .sog-room,.sog-layer{position:fixed;inset:0;background:var(--sog-paper);color:var(--sog-ink);overflow:auto;-webkit-overflow-scrolling:touch;display:flex;
@@ -596,18 +593,34 @@
   .sog-badges{display:flex;flex:none}.sog-ui .sog-badges .sog-badge{width:36px;height:36px;font-size:16px!important;margin:0 0 0 -9px;box-shadow:0 0 0 3px var(--sog-card)}
 
   .sog-fresh:empty{display:none}.sog-fresh .sog-main small{display:block;color:inherit;opacity:.85}
-  /* Leiste aus Milchglas */
-  .sog-bar{left:14px;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));padding:0 8px;border:0;border-radius:30px;overflow:hidden;max-width:480px;margin:0 auto;color:var(--sog-ink);
-    background:color-mix(in srgb,var(--sog-card) 92%,transparent);-webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);box-shadow:0 0 0 .5px color-mix(in srgb,var(--sog-ink) 16%,transparent),0 10px 34px rgba(0,0,0,.14)}
-  .sog-bar::after{display:none}
-  .sog-bar button{min-height:58px;min-width:44px;font-weight:600;font-size:16px;letter-spacing:-.01em;color:inherit;padding:0 12px;white-space:nowrap}
-  .sog-bar span{font-size:15px;color:var(--sog-ink)}
-  .sog-goal{padding:14px 14px 0;color:inherit;font-weight:600}
   .sog-circle{box-shadow:0 0 0 26px color-mix(in srgb,var(--sog-accent) 22%,transparent),0 0 0 56px color-mix(in srgb,var(--sog-accent) 10%,transparent);margin:74px auto 84px}
   @media (prefers-reduced-motion:no-preference){
     .sog-in .sog-box{animation:sog-in .55s cubic-bezier(.2,.8,.2,1)}
     @keyframes sog-in{from{opacity:0;transform:translateY(16px)}}
   }
+  /* ── Einheitliche Bedienung, in allen Apps gleich ── */
+  .sog-bar{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:0 8px;border:0;border-radius:30px;overflow:hidden;max-width:480px;margin:0 auto;
+    background:var(--sog-ink);color:var(--sog-paper);box-shadow:0 10px 30px rgba(0,0,0,.18);-webkit-backdrop-filter:none;backdrop-filter:none}
+  :is(html[data-sog-night="1"],html[data-sog-dark]) .sog-bar{background:color-mix(in srgb,var(--sog-card) 88%,var(--sog-ink));color:var(--sog-ink)}
+  .sog-bar::after{display:none}
+  .sog-ui.sog-bar,.sog-ui.sog-bar *{font-family:system-ui,-apple-system,'SF Pro Text','Helvetica Neue',sans-serif;letter-spacing:0}
+  .sog-ui.sog-bar button{min-height:60px;min-width:44px;padding:0 12px;font-size:16px;font-weight:600;color:inherit;background:none;white-space:nowrap}
+  .sog-ui.sog-bar span{font-size:15px;color:inherit}
+  .sog-ui.sog-bar .sog-goal{padding:14px 14px 0;font-size:16px;font-weight:600;color:inherit}
+  .sog-ui.sog-bar button.sog-home{display:flex;align-items:center;justify-content:center;min-width:52px;padding:0}
+  .sog-ui.sog-bar button[aria-label="Einstellungen"]{display:flex;align-items:center;justify-content:center;min-width:56px;padding:0}
+  .sog-home svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+  .sog-ui.sog-bar .sog-mark button.sog-save{width:46px;min-width:46px;color:inherit!important}
+  .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
+  .sog-ui.sog-bar .sog-mark button.sog-save svg{width:25px;height:25px}
+  .sog-room{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  .sog-ui button.sog-save svg{width:24px;height:24px;stroke-width:1.7}
+  .sog-ui button.sog-ticket{display:grid;grid-template-columns:104px 1fr;width:100%;min-height:116px;padding:0;margin:0 0 10px;border:0;border-radius:22px;overflow:hidden;background:var(--sog-card);color:var(--sog-ink);text-align:left;transition:transform .15s}
+  .sog-ticket:active{transform:scale(.985)}
+  .sog-ticket .sog-art{display:flex;align-items:center;justify-content:center;background:var(--sog-accent);color:var(--sog-paper)}
+  .sog-ticket .sog-art svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+  .sog-ticket > span:last-child{align-self:center;min-width:0;padding:16px 20px;font-size:21px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+  .sog-ticket small{display:block;margin-top:5px;font-size:16px;font-weight:400;line-height:1.35;color:var(--sog-soft)}
   `;
   // Reddit könnte eingefügte Stile verbieten, dann greift der zweite Weg
   const styled = () => getComputedStyle(document.documentElement).getPropertyValue('--sog-ok').trim() === '1';
@@ -1773,7 +1786,7 @@
       el('span', { className: 'sog-t' }, v.title),
       ...(v.snippet && v.type === 'text' ? [el('span', { className: 'sog-x' }, v.snippet)] : []));
     a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(v, direct); });
-    const foot = el('div', { className: 'sog-foot' }, el('span', {}, what(v)),
+    const foot = el('div', { className: 'sog-foot' }, el('span', {}, what(v)), shareButton(v.title, 'https://www.reddit.com' + postUrl(v)),
       saveButton(v, (paint) => toggleList(v, view.page === 'home' ? undefined : paint)));
     return el('article', { className: 'sog-news', 'data-kind': kind || '' }, a, foot);
   }
@@ -1973,7 +1986,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '4.5';
+  const VERSION = '4.6';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2007,51 +2020,8 @@
     const form = el('form', {}, input, el('button', { type: 'submit' }, 'Suchen'));
     form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); const sub = /^\/?r\/([A-Za-z0-9_]{2,24})\/?$/i.exec(q); if (sub) go(`/r/${sub[1]}/`); else if (q) go('/search/?q=' + encodeURIComponent(q)); });
     return [el('h1', {}, 'Was möchtest du wissen?'), freshCard(), form, el('button', { type: 'button', className: 'sog-issue', onclick: goSubs }, crest(), el('span', { className: 'sog-name', 'aria-hidden': 'true' }, nameplate()), el('b', {}, 'Heutige Ausgabe'), el('small', {}, issueState())),
-      el('button', { type: 'button', className: 'sog-pile', onclick: openShelf }, el('span', {}, el('b', {}, 'Deine Merkliste'), el('small', {}, pileState())), el('span', { className: 'sog-badges', 'aria-hidden': 'true' }, ...[...new Set([...list()].reverse().map((v) => v.channel))].slice(0, 3).map(badge))),
-      btn('Mir ist langweilig', show('bored')),
+      el('button', { type: 'button', className: 'sog-ticket', onclick: openShelf }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, pileState()))),
       ...(reviewDue() ? [btn('Deine Woche im Rückblick', review)] : [])];
-  }
-  // Öffnet die App. Klappt das nicht, führt der App Store sicher hin, dort steht dann „Öffnen“.
-  function openBookBeat() {
-    const gone = () => { if (document.hidden) { stop(); if (help) closeLayer(); } };
-    let help = false;
-    const timer = setTimeout(() => {
-      if (document.hidden || layer) return;
-      help = true;
-      openLayer(el('h2', {}, 'Ist BookBeat nicht aufgegangen?'),
-        el('a', { className: 'sog-main', href: 'https://apps.apple.com/de/app/id1056652614' }, 'Über den App Store öffnen'),
-        btn('Zurück', () => { stop(); closeLayer(); }));
-    }, 2500);
-    const stop = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', gone); window.removeEventListener('pagehide', stop); };
-    document.addEventListener('visibilitychange', gone);
-    window.addEventListener('pagehide', stop);
-    location.href = 'bookbeat://';
-  }
-  function webUrl(text) {
-    if (!text) return null;
-    try {
-      const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text);
-      return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : null;
-    } catch { return null; }
-  }
-  function bored() {
-    const o = load('offline', {});
-    const paper = webUrl(o.paper);
-    const app = PODCASTS[o.podcast] ? o.podcast : 'Apple Podcasts';
-    const books = () => openLayer(el('h2', {}, 'Viel Spaß beim Lesen.'), el('p', {}, o.book ? `Zehn Seiten „${o.book}“. Leg das Handy ruhig weg.` : 'Zehn Seiten. Leg das Handy ruhig weg.'),
-      btn('Reddit schließen', leave, true), btn('Zurück', closeLayer));
-    const link = (href, ...kids) => el('a', { className: 'sog-alt', href }, ...kids);
-    const items = list().slice(0, TABLE);
-    return [
-      el('h1', {}, 'Worauf hast du wirklich Lust?'),
-      btn(['Lies zehn Seiten', el('small', {}, o.book || 'in deinem Buch')], books),
-      paper ? link(paper, 'Lies die Zeitung', el('small', {}, new URL(paper).hostname.replace(/^www\./, ''))) : btn(['Lies die Zeitung', el('small', {}, 'Adresse noch eintragen')], settings),
-      btn(['Hör ein Hörbuch', el('small', {}, 'BookBeat')], openBookBeat),
-      link(PODCASTS[app], 'Hör einen Podcast', el('small', {}, app)),
-      el('h3', {}, 'Oder etwas von deiner Merkliste'),
-      ...(items.length ? items.map((v) => makeCard(v, true)) : [el('p', {}, 'Noch leer. Tipp bei einem Beitrag auf das Lesezeichen, dann liegt er beim nächsten Mal hier.')]),
-      ...(list().length > TABLE ? [btn('Ganze Merkliste ansehen', openShelf)] : []),
-      btn('Zurück zum Eingang', show('door'))];
   }
 
   // ───────────── Mein Rückblick ─────────────
@@ -2131,10 +2101,7 @@
     });
     const o = load('offline', {});
     const keep = (k) => (e) => { o[k] = e.target.value.trim(); save('offline', o); };
-    const field = (label, k, placeholder) => { const i = el('input', { type: 'text', value: o[k] || '', placeholder, autocapitalize: k === 'paper' ? 'none' : 'sentences' }); i.addEventListener('input', keep(k)); return el('label', {}, label, i); };
-    const sel = el('select', {}, ...Object.keys(PODCASTS).map((n) => el('option', { value: n }, n)));
-    sel.value = PODCASTS[o.podcast] ? o.podcast : 'Apple Podcasts';
-    sel.addEventListener('change', keep('podcast'));
+    const field = (label, k, placeholder) => { const i = el('input', { type: 'text', value: o[k] || '', placeholder, autocapitalize: 'sentences' }); i.addEventListener('input', keep(k)); return el('label', {}, label, i); };
     const none = (t) => [el('p', {}, t)];
     const channels = Object.values(load('channels', {})).sort((a, b) => a.name.localeCompare(b.name, 'de')).map((c) => {
       const b = el('button', { type: 'button' }, LABEL[c.kind] || 'Neutral');
@@ -2146,7 +2113,7 @@
     const marked = list().map((v) => { const row = el('div', { className: 'sog-row' }, el('span', {}, v.title)); row.append(el('button', { type: 'button', onclick: () => { drop(v.id); row.remove(); } }, 'Entfernen')); return row; });
     openLayer(
       el('h2', {}, 'Einstellungen'), freshButton(), btn('Mein Rückblick', review), btn('Mein Geschmack', tasteView), btn('Communitys verwalten', () => go('/?ansicht=aufraeumen')), ...rows,
-      el('h3', {}, 'Wenn dir langweilig ist'), field('Dein aktuelles Buch', 'book', 'Titel'), field('Name deiner Reddit-Zeitung', 'name', 'Pharos'), field('Deine Zeitung', 'paper', 'zum Beispiel zeit.de'), el('label', {}, 'Deine Podcast-App', sel),
+      el('h3', {}, 'Deine Zeitung'), field('Name deiner Reddit-Zeitung', 'name', 'Pharos'),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : none('Noch leer.')),
       el('h3', {}, 'Communitys, zum Umsortieren antippen'), ...(channels.length ? channels : none('Noch keine einsortiert.')),
       el('h3', {}, 'KI und Werbung, zuletzt aussortiert'),
@@ -2178,7 +2145,7 @@
   const TOP = (name, t, limit) => ({ path: `/r/${name.replace(/^r\//, '')}/top.json?t=${t}&limit=${limit}` });
 
   function content() {
-    if (view.page === 'home') return doorView === 'bored' ? bored() : doorView === 'list' ? shelf() : door();
+    if (view.page === 'home') return doorView === 'list' ? shelf() : door();
     const title = { subs: 'Heutige Ausgabe', sub: 'r/' + (view.sub || ''), tidy: 'Deine Communitys', search: view.q || '' }[view.page];
     if (problem) {
       return [el('h1', {}, problem.login ? 'Bitte anmelden' : problem.gone ? 'Nicht gefunden' : 'Das hat nicht geklappt'),
@@ -2341,6 +2308,26 @@
   }
 
   // ───────────── Leiste unten ─────────────
+  // Haus-Symbol: zurück zum Eingang
+  function homeIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    for (const d of ['M3.500 11 12 3.800 20.500 11', 'M5.800 9.300V20.200h4.400v-5.600h3.600v5.600h4.400V9.300']) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
+    return s;
+  }
+  // Merkliste auf dem Eingang: links eine Farbfläche mit Lesezeichen, wie bei allen Apps
+  function shelfArt() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M18.500 21 12 16.300 5.500 21V5A2.300 2.300 0 0 1 7.800 2.700h8.400A2.300 2.300 0 0 1 18.500 5z');
+    s.append(p);
+    return el('span', { className: 'sog-art' }, s);
+  }
   function gear() {
     const ns = 'http://www.w3.org/2000/svg';
     const s = document.createElementNS(ns, 'svg');
@@ -2363,7 +2350,7 @@
       mark = el('span', { className: 'sog-mark' });
       goal = el('div', { className: 'sog-goal' });
       bar = el('nav', { className: 'sog-ui sog-bar', 'aria-label': 'Bibliothek' }, goal,
-        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', onclick: goHome }, 'Eingang'), clock, mark, el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
+        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', 'aria-label': 'Eingang', onclick: goHome }, homeIcon()), clock, mark, el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
     }
     if (!bar.isConnected) document.documentElement.append(bar);
     const t = today();

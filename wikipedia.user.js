@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      1.9
+// @version      2.0
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -76,9 +76,7 @@
   const SLOTS = [[6, 'Morgenblatt'], [11, 'Mittagsblatt'], [16, 'Nachmittagsblatt'], [20, 'Abendblatt']]; // dann erscheint ein neues Blatt
   const OPEN_MAX = 20;          // so viele Zufallsvorschläge gibt es am Tag
   const RECALL = [2, 7, 30, 90]; // nach so vielen Tagen fragt das Blatt nach
-  const TABLE = 3;
   const RESET_GAP = 15 * 60e3;
-  const PODCASTS = { 'Apple Podcasts': 'podcasts://', Spotify: 'spotify://', Overcast: 'overcast://', 'Pocket Casts': 'pktc://' };
   const LANG = location.hostname.split('.')[0];
   const HOME = LANG === 'de' ? '/wiki/Wikipedia:Hauptseite' : '/wiki/Main_Page';
 
@@ -209,7 +207,6 @@
   .sog-bar span.sog-clock{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sog-share svg{stroke-linecap:round}
   .sog-ui.sog-bar[data-open="1"] .sog-strip{gap:2px}
-  .sog-ui.sog-bar[data-open="1"] button.sog-home{min-width:0;padding:0 7px}
   .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
 
   .sog-room,.sog-layer{position:fixed;inset:0;background:var(--sog-paper);color:var(--sog-ink);overflow:auto;-webkit-overflow-scrolling:touch;display:flex;
@@ -379,7 +376,9 @@
   .sog-plate[data-kind="cover"]{justify-content:flex-start}
   .sog-plate[data-kind="cover"] > .sog-in{flex:none;min-height:100%;display:flex;flex-direction:column;justify-content:flex-end}
   .sog-plate[data-kind="topic"] > .sog-in{flex:1 0 auto}
-  .sog-acts{display:flex;align-items:center;gap:10px}
+  .sog-acts{display:flex;align-items:center;gap:10px}.sog-acts .sog-share{margin-left:auto}.sog-ui .sog-acts button.sog-save{width:42px;min-width:42px}
+  .sog-hit .sog-share,.sog-keep .sog-share{margin:6px -6px 0 2px}.sog-keep .sog-share{margin:0 -8px 0 0;align-self:center}
+  @media (max-width:389px){.sog-ui .sog-acts .sog-down{font-size:0;gap:0;padding:0 15px}}
   .sog-ui .sog-acts .sog-go{padding:0 21px}.sog-ui .sog-down{gap:7px}
   .sog-down svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .sog-ui .sog-plate button.sog-save{color:inherit;margin:0 -11px 0 auto}
@@ -476,6 +475,29 @@
   .sog-big{display:block;max-width:100%;max-height:72vh;margin:0 auto 14px;background:#fff}
   .sog-credit{font-size:15px!important;margin:26px 0 0!important}
   .sog-credit a{font-size:15px!important;text-decoration:underline!important;text-underline-offset:3px}
+  /* ── Einheitliche Bedienung, in allen Apps gleich ── */
+  .sog-bar{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:0 8px;border:0;border-radius:30px;overflow:hidden;max-width:480px;margin:0 auto;
+    background:var(--sog-ink);color:var(--sog-paper);box-shadow:0 10px 30px rgba(0,0,0,.18);-webkit-backdrop-filter:none;backdrop-filter:none}
+  :is(html[data-sog-night="1"],html[data-sog-dark]) .sog-bar{background:color-mix(in srgb,var(--sog-card) 88%,var(--sog-ink));color:var(--sog-ink)}
+  .sog-bar::after{display:none}
+  .sog-ui.sog-bar,.sog-ui.sog-bar *{font-family:system-ui,-apple-system,'SF Pro Text','Helvetica Neue',sans-serif;letter-spacing:0}
+  .sog-ui.sog-bar button{min-height:60px;min-width:44px;padding:0 12px;font-size:16px;font-weight:600;color:inherit;background:none;white-space:nowrap}
+  .sog-ui.sog-bar span{font-size:15px;color:inherit}
+  .sog-ui.sog-bar .sog-goal{padding:14px 14px 0;font-size:16px;font-weight:600;color:inherit}
+  .sog-ui.sog-bar button.sog-home{display:flex;align-items:center;justify-content:center;min-width:52px;padding:0}
+  .sog-ui.sog-bar button[aria-label="Einstellungen"]{display:flex;align-items:center;justify-content:center;min-width:56px;padding:0}
+  .sog-home svg{display:block;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+  .sog-ui.sog-bar .sog-mark button.sog-save{width:46px;min-width:46px;color:inherit!important}
+  .sog-ui.sog-bar[data-open="1"] .sog-mark button.sog-save{width:42px;min-width:42px}
+  .sog-ui.sog-bar .sog-mark button.sog-save svg{width:25px;height:25px}
+  .sog-room{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  .sog-ui button.sog-save svg{width:24px;height:24px;stroke-width:1.7}
+  .sog-ui button.sog-ticket{display:grid;grid-template-columns:104px 1fr;width:100%;min-height:116px;padding:0;margin:0 0 10px;border:0;border-radius:22px;overflow:hidden;background:var(--sog-card);color:var(--sog-ink);text-align:left;transition:transform .15s}
+  .sog-ticket:active{transform:scale(.985)}
+  .sog-ticket .sog-art{display:flex;align-items:center;justify-content:center;background:var(--sog-accent);color:var(--sog-paper)}
+  .sog-ticket .sog-art svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+  .sog-ticket > span:last-child{align-self:center;min-width:0;padding:16px 20px;font-size:21px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+  .sog-ticket small{display:block;margin-top:5px;font-size:16px;font-weight:400;line-height:1.35;color:var(--sog-soft)}
   `;
   // Wikipedia könnte eingefügte Stile verbieten, dann greift der zweite Weg
   const styled = () => getComputedStyle(document.documentElement).getPropertyValue('--sog-ok').trim() === '1';
@@ -1111,7 +1133,7 @@
     const down = () => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M12 5v14M5.500 12.500 12 19l6.500-6.500'); e.append(p); return e; };
     const has = m && (m.facts.length || m.text || m.parts.length);
     const box = has ? el('div', { className: 'sog-more' }) : null;
-    const row = el('div', { className: 'sog-acts' }, readButton(v), ...(box ? [el('button', { type: 'button', className: 'sog-go sog-down', 'data-read': 'true', 'aria-label': `Überblick zu ${v.t}`, onclick: () => box.scrollIntoView({ behavior: calmMotion.matches ? 'auto' : 'smooth', block: 'start' }) }, 'Überblick', down())] : []), saveButton(v.t));
+    const row = el('div', { className: 'sog-acts' }, readButton(v), ...(box ? [el('button', { type: 'button', className: 'sog-go sog-down', 'data-read': 'true', 'aria-label': `Überblick zu ${v.t}`, onclick: () => box.scrollIntoView({ behavior: calmMotion.matches ? 'auto' : 'smooth', block: 'start' }) }, 'Überblick', down())] : []), shareButton(v.t, `https://${LANG}.wikipedia.org` + wikiPath(v.t)), saveButton(v.t));
     if (!box) return [row];
     const fig = m.fig && picture(m.fig.img) ? el('figure', {}, el('img', { src: picture(m.fig.img), alt: '', loading: 'lazy' }), el('figcaption', {}, m.fig.cap)) : null;
     fig?.querySelector('img').addEventListener('error', () => fig.remove());
@@ -1265,7 +1287,7 @@
     const swap = btn(other[1], () => location.assign(`https://${other[0]}.wikipedia.org/w/index.php?search=${encodeURIComponent(view.q)}`));
     return [el('h1', {}, view.q),
       ...(hits.hint && hits.items.length < 3 ? [btn(`Meintest du „${hits.hint}“?`, () => search(hits.hint), true)] : []),
-      ...(hits.items.length ? hits.items.map((v) => el('div', { className: 'sog-hit' }, el('a', { className: 'sog-entry', href: wikiPath(v.t), 'data-title': v.t, 'data-read': String(isRead(v.t)) }, el('b', {}, v.t), v.x ? sentences(v.x, 180) : v.d), saveButton(v.t))) : [el('p', {}, 'Dazu gibt es keinen Artikel.')]),
+      ...(hits.items.length ? hits.items.map((v) => el('div', { className: 'sog-hit' }, el('a', { className: 'sog-entry', href: wikiPath(v.t), 'data-title': v.t, 'data-read': String(isRead(v.t)) }, el('b', {}, v.t), v.x ? sentences(v.x, 180) : v.d), shareButton(v.t, `https://${LANG}.wikipedia.org` + wikiPath(v.t)), saveButton(v.t))) : [el('p', {}, 'Dazu gibt es keinen Artikel.')]),
       el('p', {}, ''), ...(hits.next ? [btn('Weitere Treffer', moreHits)] : []), swap];
   }
 
@@ -1300,7 +1322,7 @@
       const a = el('a', { href: wikiPath(v.t), 'data-title': v.t }, mini(v), el('span', {}, el('b', { lang: LANG }, v.t), ...(v.d || v.x ? [el('span', {}, v.d || v.x)] : []), ...(isRead(v.t) || weeks >= 3 ? [el('small', {}, isRead(v.t) ? '✓ Schon gelesen' : `Liegt seit ${weeks} Wochen hier`)] : [])));
       const box = el('div', { className: 'sog-keep' }, a);
       const paint = () => { box.dataset.gone = String(!onList(v.t)); count.replaceChildren(...places(mineNow().length)); };
-      box.append(saveButton(v.t, paint, v));
+      box.append(shareButton(v.t, `https://${LANG}.wikipedia.org` + wikiPath(v.t)), saveButton(v.t, paint, v));
       box.dataset.gone = String(!onList(v.t));
       return box;
     };
@@ -1311,7 +1333,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '1.9';
+  const VERSION = '2.0';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -1355,48 +1377,9 @@
     const cover = el('button', { type: 'button', className: 'sog-cover', style: `--tone:${toneOf(s?.lead?.t || 'Blatt')}`, onclick: () => { morph(cover); goSheet(); }, 'aria-label': `Blatt des Tages, ${state}` }, ...(pic ? [pic] : []), el('b', {}, s?.lead?.t || 'Blatt des Tages'), el('small', {}, state));
     colour(pic, cover);
     const kept = mineNow();
-    const pile = el('button', { type: 'button', className: 'sog-pile', onclick: openShelf }, el('span', {}, 'Deine Merkliste', el('small', {}, !kept.length ? 'Noch leer' : kept.length === 1 ? kept[0].t : `${kept.length} Artikel`)), el('span', { className: 'sog-minis', 'aria-hidden': 'true' }, ...kept.reverse().slice(0, 3).map(mini)));
-    if (kept.some((v) => v.x === undefined)) lookUp().then((ok) => { if (ok && pile.isConnected) pile.lastChild.replaceChildren(...mineNow().reverse().slice(0, 3).map(mini)); });
+    const pile = el('button', { type: 'button', className: 'sog-ticket', onclick: openShelf }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, !kept.length ? 'Noch leer' : kept.length === 1 ? kept[0].t : `${kept.length} Artikel`)));
     return [el('h1', {}, load('offline', {}).name || 'Mein Lexikon'), freshCard(), form, cover,
-      ...(LANG === 'de' ? [any] : []), pile, btn('Mir ist langweilig', show('bored'))];
-  }
-  // Öffnet die App. Klappt das nicht, führt der App Store sicher hin, dort steht dann „Öffnen“.
-  function openBookBeat() {
-    const gone = () => { if (document.hidden) { stop(); if (help) closeLayer(); } };
-    let help = false;
-    const timer = setTimeout(() => {
-      if (document.hidden || layer) return;
-      help = true;
-      openLayer(el('h2', {}, 'Ist BookBeat nicht aufgegangen?'),
-        el('a', { className: 'sog-main', href: 'https://apps.apple.com/de/app/id1056652614' }, 'Über den App Store öffnen'),
-        btn('Zurück', () => { stop(); closeLayer(); }));
-    }, 2500);
-    const stop = () => { clearTimeout(timer); document.removeEventListener('visibilitychange', gone); window.removeEventListener('pagehide', stop); };
-    document.addEventListener('visibilitychange', gone);
-    window.addEventListener('pagehide', stop);
-    location.href = 'bookbeat://';
-  }
-  function webUrl(text) {
-    if (!text) return null;
-    try {
-      const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text);
-      return /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : null;
-    } catch { return null; }
-  }
-  function bored() {
-    const o = load('offline', {});
-    const app = PODCASTS[o.podcast] ? o.podcast : 'Apple Podcasts';
-    const paper = webUrl(o.paper);
-    const link = (href, ...kids) => el('a', { className: 'sog-alt', href, 'data-out': '' }, ...kids);
-    const items = list().filter((x) => (x.lang || 'de') === LANG).slice(0, TABLE);
-    return [el('h1', {}, 'Worauf hast du wirklich Lust?'),
-      btn(['Lies zehn Seiten', el('small', {}, o.book || 'in deinem Buch')], () => openLayer(el('h2', {}, 'Viel Spaß beim Lesen.'), el('p', {}, o.book ? `Zehn Seiten „${o.book}“. Leg das Handy ruhig weg.` : 'Zehn Seiten. Leg das Handy ruhig weg.'), btn('Wikipedia schließen', leave, true), btn('Zurück', closeLayer))),
-      ...(paper ? [link(paper, 'Lies die Zeitung', el('small', {}, new URL(paper).hostname.replace(/^www\./, '')))] : []),
-      btn(['Hör ein Hörbuch', el('small', {}, 'BookBeat')], openBookBeat), link(PODCASTS[app], 'Hör einen Podcast', el('small', {}, app)),
-      el('h3', {}, 'Oder etwas von deiner Merkliste'),
-      ...(items.length ? items.map((v) => btn(v.t, () => openArticle(v.t))) : [el('p', {}, 'Noch leer. Tipp in einem Artikel unten auf das Lesezeichen.')]),
-      ...(mineNow().length > TABLE ? [btn('Ganze Merkliste ansehen', openShelf)] : []),
-      btn('Zurück zum Eingang', show('door'))];
+      ...(LANG === 'de' ? [any] : []), pile];
   }
 
   // ───────────── Einstellungen ─────────────
@@ -1417,10 +1400,7 @@
       return el('div', { className: 'sog-row' }, el('span', {}, name), b);
     });
     const o = load('offline', {});
-    const field = (label, k, placeholder) => { const i = el('input', { type: 'text', value: o[k] || '', placeholder, autocapitalize: k === 'paper' ? 'none' : 'sentences' }); i.addEventListener('input', () => { o[k] = i.value.trim(); save('offline', o); }); return el('label', {}, label, i); };
-    const sel = el('select', {}, ...Object.keys(PODCASTS).map((n) => el('option', { value: n }, n)));
-    sel.value = PODCASTS[o.podcast] ? o.podcast : 'Apple Podcasts';
-    sel.addEventListener('change', () => { o.podcast = sel.value; save('offline', o); });
+    const field = (label, k, placeholder) => { const i = el('input', { type: 'text', value: o[k] || '', placeholder, autocapitalize: 'sentences' }); i.addEventListener('input', () => { o[k] = i.value.trim(); save('offline', o); }); return el('label', {}, label, i); };
     const marked = list().map((v) => { const row = el('div', { className: 'sog-row' }, el('span', {}, v.t)); row.append(el('button', { type: 'button', 'aria-label': `${v.t} entfernen`, onclick: () => { drop(v.t); row.remove(); } }, 'Entfernen')); return row; });
     const read = learned().slice().reverse();
     openLayer(el('h2', {}, 'Einstellungen'), freshButton(), ...rows,
@@ -1428,7 +1408,7 @@
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : [el('p', {}, 'Noch leer.')]),
       el('h3', {}, read.length ? `Gelesen, ${read.length} ${read.length === 1 ? 'Artikel' : 'Artikel'}` : 'Gelesen'),
       ...(read.length ? read.slice(0, 15).map((x) => el('div', { className: 'sog-row' }, el('span', {}, x.t, el('small', {}, new Date(x.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }))))) : [el('p', {}, 'Noch nichts.')]),
-      el('h3', {}, 'Name und Alternativen'), field('Name deines Lexikons', 'name', 'Mein Lexikon'), field('Dein aktuelles Buch', 'book', 'Titel'), field('Deine Zeitung', 'paper', 'zum Beispiel zeit.de'), el('label', {}, 'Deine Podcast-App', sel),
+      el('h3', {}, 'Name'), field('Name deines Lexikons', 'name', 'Mein Lexikon'),
       btn('Fertig', () => { closeLayer(); if (view.page !== 'original' && view.page !== 'article') route(); else updateBar(); }, true));
   }
 
@@ -1436,7 +1416,7 @@
   let loading = false;
   let problem = null;
   function content() {
-    if (view.page === 'home') return doorView === 'bored' ? bored() : doorView === 'list' ? shelf() : door();
+    if (view.page === 'home') return doorView === 'list' ? shelf() : door();
     if (problem) {
       return [el('h1', {}, problem.gone ? 'Diesen Artikel gibt es nicht' : 'Das hat nicht geklappt'),
         el('p', {}, problem.gone ? `Zu „${view.title}“ steht hier noch nichts.` : problem.wait ? 'Wikipedia bremst gerade. Warte ein paar Minuten.' : navigator.onLine === false ? 'Du bist gerade offline.' : `Wikipedia hat nicht richtig geantwortet (${problem.message}).`),
@@ -1519,6 +1499,26 @@
   }
 
   // ───────────── Leiste unten ─────────────
+  // Haus-Symbol: zurück zum Eingang
+  function homeIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    for (const d of ['M3.500 11 12 3.800 20.500 11', 'M5.800 9.300V20.200h4.400v-5.600h3.600v5.600h4.400V9.300']) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
+    return s;
+  }
+  // Merkliste auf dem Eingang: links eine Farbfläche mit Lesezeichen, wie bei allen Apps
+  function shelfArt() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M18.500 21 12 16.300 5.500 21V5A2.300 2.300 0 0 1 7.800 2.700h8.400A2.300 2.300 0 0 1 18.500 5z');
+    s.append(p);
+    return el('span', { className: 'sog-art' }, s);
+  }
   function gear() {
     const ns = 'http://www.w3.org/2000/svg';
     const s = document.createElementNS(ns, 'svg');
@@ -1541,7 +1541,7 @@
       mark = el('span', { className: 'sog-mark' });
       goal = el('div', { className: 'sog-goal' });
       bar = el('nav', { className: 'sog-ui sog-bar', 'aria-label': 'Lexikon' }, goal,
-        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', onclick: goHome }, 'Eingang'), clock, mark, el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
+        el('div', { className: 'sog-strip' }, el('button', { type: 'button', className: 'sog-home', 'aria-label': 'Eingang', onclick: goHome }, homeIcon()), clock, mark, el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
     }
     if (!bar.isConnected) document.documentElement.append(bar);
     const t = today();
