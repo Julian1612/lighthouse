@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.2
+// @version      1.3
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -21,6 +21,41 @@
 
 (() => {
   'use strict';
+
+  // ───────────── Prüfstand: Klappt etwas nicht, steht oben ein Kasten mit Fehler und Ablauf ─────────────
+  // Immer zu sehen mit #sogdebug am Ende der Adresse.
+  const TRACE = [];
+  const t0 = Date.now();
+  const trace = (s) => { TRACE.push(((Date.now() - t0) / 1000).toFixed(2) + ' s  ' + s); };
+  const errText = (e) => String((e && (e.stack || e.message)) || e).split('\n').slice(0, 5).join('\n');
+  addEventListener('error', (e) => trace('Fehler: ' + (e.message || '?') + ' (' + String(e.filename || '').slice(-40) + ':' + e.lineno + ')'));
+  addEventListener('unhandledrejection', (e) => trace('Abgelehnt: ' + errText(e.reason)));
+  function report(title, e) {
+    const show = () => {
+      const root = document.documentElement;
+      if (!root) { setTimeout(show, 100); return; }
+      document.getElementById('sog-report')?.remove();
+      let ver = '?';
+      try { ver = GM_info.script.version; } catch (_) { /* ohne GM_info */ }
+      const gm = `getValue:${typeof GM_getValue} setValue:${typeof GM_setValue} xmlhttpRequest:${typeof GM_xmlhttpRequest} addStyle:${typeof GM_addStyle}`;
+      const text = `ohne Sog ${ver}: ${title}\n${e ? errText(e) + '\n' : ''}\nAdresse: ${location.href}\nBrowser: ${navigator.userAgent}\nGM: ${gm}\nhtml: ${!!document.documentElement} head: ${!!document.head} body: ${!!document.body} Stand: ${document.readyState}\nAnsicht: ${document.documentElement.dataset.sogPage || '–'}, Raum: ${!!document.querySelector('.sog-room')}, Leiste: ${!!document.querySelector('.sog-bar')}\n\nAblauf:\n${TRACE.join('\n')}`;
+      const box = document.createElement('div');
+      box.id = 'sog-report';
+      box.setAttribute('style', 'position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:2147483647;max-height:70vh;overflow:auto;padding:12px;border-radius:12px;background:#fff6d5;color:#1d1d1d;font:12px/1.45 ui-monospace,Menlo,monospace;box-shadow:0 6px 24px rgba(0,0,0,.35);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-text-size-adjust:100%');
+      const pre = document.createElement('div');
+      pre.textContent = text;
+      const row = document.createElement('div');
+      row.setAttribute('style', 'display:flex;gap:8px;margin-top:10px');
+      const mk = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.setAttribute('style', 'flex:1;min-height:44px;border:0;border-radius:10px;background:#1d1d1d;color:#fff6d5;font:600 15px system-ui'); b.addEventListener('click', fn); row.append(b); return b; };
+      const c = mk('Kopieren', () => { navigator.clipboard?.writeText(text).then(() => { c.textContent = 'Kopiert'; }, () => { c.textContent = 'Ging nicht'; }); });
+      mk('Schließen', () => box.remove());
+      box.append(pre, row);
+      root.append(box);
+    };
+    show();
+  }
+  trace('Skript läuft, html: ' + !!document.documentElement + ', Stand: ' + document.readyState);
+  try {
 
   // ───────────── Stellschrauben ─────────────
   const SEMINAR_SIZE = 6;     // so viele Paper hat ein Seminar
@@ -336,7 +371,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -465,6 +500,7 @@
     const old = shownRoom?.isConnected ? shownRoom : room();
     if (old) old.replaceWith(next); else document.documentElement.append(next);
     shownRoom = next;
+    trace('Ansicht gezeichnet: ' + view.page + (loading ? ' (lädt)' : ''));
     mountBar();
   }
   async function route() {
@@ -687,6 +723,8 @@
   // Sicherung: Klappt etwas nicht, zeigen wir lieber die Originalseite als eine schwarze Fläche.
   function giveUp(e) {
     try { console.error('[ohne Sog]', e); } catch (_) {}
+    trace('Aufgegeben: ' + errText(e));
+    report('Ansicht ließ sich nicht aufbauen, darum die Originalseite', typeof e === 'string' ? null : e);
     view = { page: 'original' };
     delete document.documentElement.dataset.sogPage;
     document.body?.style.removeProperty('display');
@@ -694,6 +732,7 @@
   }
   // Safari ruft uns so früh auf, dass es noch nicht einmal <html> gibt. Erst wenn es da ist, legen wir los (wie bei Reddit).
   function start() {
+    trace('Start, Ansicht: ' + view.page);
     paintDark();
     hold();
     new MutationObserver(hold).observe(document.documentElement, { childList: true });
@@ -704,5 +743,7 @@
     Promise.resolve().then(route).catch(giveUp);
   }
   if (document.documentElement) start();
-  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); start(); } }).observe(document, { childList: true });
+  else { trace('warte auf html'); new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); start(); } }).observe(document, { childList: true }); }
+  if (/sogdebug/.test(location.hash)) setTimeout(() => report('Prüfbericht'), 5000);
+  } catch (e) { trace('Absturz beim Laden'); report('Absturz beim Laden', e); }
 })();
