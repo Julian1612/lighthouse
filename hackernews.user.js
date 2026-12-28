@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      1.0
-// @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog.
+// @version      1.1
+// @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.user.js
@@ -32,7 +32,7 @@
 
   // ───────────── Speicher: fest in Tampermonkey, kurzlebiges im Browser ─────────────
   const KEY = 'hnSog.';
-  const DURABLE = new Set(['list', 'days', 'seen', 'edition', 'printed']);
+  const DURABLE = new Set(['list', 'days', 'seen', 'edition', 'printed', 'jobcfg']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   function load(k, d) {
@@ -52,6 +52,7 @@
     const p = location.pathname.replace(/\/+$/, '') || '/';
     const q = new URLSearchParams(location.search);
     if (p === '/item' && /^\d+$/.test(q.get('id') || '')) return { page: 'item', id: q.get('id') };
+    if (p === '/jobs' || q.get('ansicht') === 'jobs') return { page: 'jobs' };
     if (/^\/(news|front|best|newest|ask|show|active)?$/.test(p) || p === '/') {
       const a = q.get('ansicht');
       if (a === 'auslese') return { page: 'edition' };
@@ -238,7 +239,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -286,7 +287,9 @@
     const n = list().length;
     return [prompt(''), el('h1', { className: 'sog-cursor' }, 'Was willst du wissen?'), freshCard(), form,
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=auslese') }, termArt('>_'), el('span', {}, 'Heutige Auslese', el('small', {}, editionState()))),
-      el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=merkliste') }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, !n ? 'Noch leer' : n === 1 ? 'Eine Geschichte' : `${n} Geschichten`)))];
+      el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=merkliste') }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, !n ? 'Noch leer' : n === 1 ? 'Eine Geschichte' : `${n} Geschichten`))),
+      el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/jobs') }, el('span', { className: 'sog-art' }, svgOf(['M3.800 8.500h16.400v11H3.800z', 'M9 8.500V6.300A1.300 1.300 0 0 1 10.300 5h3.400A1.300 1.300 0 0 1 15 6.300v2.200', 'M3.800 13.300h16.400'])),
+        el('span', {}, 'Jobs', el('small', {}, jobCfg().region ? `In ${jobCfg().region}` : 'Nach Region und Stichwort filtern')))];
   }
   function card(v, read) {
     const kind = kindOf(v.title);
@@ -347,6 +350,69 @@
       ...(isCurrent(edition()) ? [btn('Zurück zur Auslese', () => go('/?ansicht=auslese'))] : []), btn('Zum Eingang', goHome)];
   }
 
+  // ───────────── Jobs: „Who is hiring?“ und die Stellen der YC-Firmen, nach deiner Region gefiltert ─────────────
+  // Die Anzeigen sind englisch. Wer deutsch sucht, findet trotzdem: „Deutschland“ sucht auch nach „Germany“.
+  const ALIAS = { deutschland: ['germany'], münchen: ['munich'], muenchen: ['munich'], köln: ['cologne'], koeln: ['cologne'], wien: ['vienna'], zürich: ['zurich'], zuerich: ['zurich'],
+    schweiz: ['switzerland'], österreich: ['austria'], oesterreich: ['austria'], europa: ['europe', 'eu', 'emea'], niederlande: ['netherlands'], frankreich: ['france'], spanien: ['spain'],
+    italien: ['italy'], england: ['uk', 'united kingdom'], großbritannien: ['uk', 'united kingdom'], grossbritannien: ['uk', 'united kingdom'], usa: ['united states'], kanada: ['canada'], dänemark: ['denmark'], schweden: ['sweden'], polen: ['poland'] };
+  const textOf = (html) => (new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
+  let jobs = null;
+  async function loadJobs() {
+    if (jobs && Date.now() - jobs.at < 30 * 60e3) return;
+    const [threads, yc] = await Promise.all([getJSON(`${ALGOLIA}/search_by_date?tags=story,author_whoishiring&hitsPerPage=6`), getJSON(`${ALGOLIA}/search_by_date?tags=job&hitsPerPage=40`).catch(() => ({ hits: [] }))]);
+    const t = (threads.hits || []).find((h) => /who is hiring/i.test(h.title || ''));
+    const tree = t ? await getJSON(`${ALGOLIA}/items/${t.objectID}`) : { children: [] };
+    const posts = (tree.children || []).filter(alive).map((c) => {
+      const head = textOf(c.text.split(/<p>/i)[0]);
+      const parts = head.split('|').map((x) => x.trim()).filter(Boolean);
+      return { id: String(c.id), company: (parts[0] || head).slice(0, 80), rest: parts.slice(1), head, html: c.text, text: textOf(c.text), by: c.author, at: c.created_at_i * 1000, remote: /remote/i.test(head), yc: false };
+    });
+    const ads = (yc.hits || []).filter((h) => h.title).map((h) => ({ id: String(h.objectID), company: h.title.replace(/\s+is hiring.*$/i, '').trim() || h.title, rest: [h.title.replace(/^.*?\bis hiring\b\s*/i, '')].filter(Boolean),
+      head: h.title, html: h.story_text || '', text: textOf(h.story_text), url: h.url || '', by: h.author, at: h.created_at_i * 1000, remote: /remote/i.test(h.title), yc: true }));
+    jobs = { at: Date.now(), month: t ? (/\(([^)]+)\)/.exec(t.title)?.[1] || '') : '', posts: [...ads, ...posts] };
+  }
+  const jobCfg = () => ({ region: '', word: '', world: true, ...load('jobcfg', {}) });
+  const terms = (text) => text.toLowerCase().split(/[,;/]+/).map((x) => x.trim()).filter(Boolean).flatMap((x) => [x, ...(ALIAS[x] || [])]);
+  const has = (hay, t) => new RegExp(`(^|[^\\p{L}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(hay);
+  function fits(p, c) {
+    const where = terms(c.region);
+    const okWhere = !where.length || where.some((t) => has(p.head, t)) || (c.world && p.remote && /worldwide|anywhere|global/i.test(p.head));
+    const word = c.word.trim().toLowerCase();
+    return okWhere && (!word || `${p.head} ${p.text}`.toLowerCase().includes(word));
+  }
+  function jobCard(p) {
+    const body = el('div', { className: 'sog-ct', hidden: true }, rich(p.html), ...(p.url ? [el('a', { className: 'sog-main', href: p.url, target: '_blank', rel: 'noopener noreferrer' }, 'Zur Stelle ↗')] : []));
+    const more = el('button', { type: 'button', className: 'sog-thread', onclick: () => { body.hidden = !body.hidden; more.textContent = body.hidden ? '+ Ganze Anzeige' : '− Weniger'; } }, '+ Ganze Anzeige');
+    const v = { id: p.id, title: `${p.company}${p.rest[0] ? ` – ${p.rest[0]}` : ''}`, url: p.url || '', domain: p.yc ? 'YC-Firma' : 'Who is hiring', by: p.by, at: p.at };
+    return el('article', { className: 'sog-news sog-job' }, el('span', { className: 'sog-k' }, p.yc ? 'YC-Firma' : p.remote ? 'Remote möglich' : 'Vor Ort'), el('span', { className: 'sog-t' }, p.company),
+      ...(p.rest.length ? [el('p', { className: 'sog-tags' }, ...p.rest.slice(0, 5).map((x) => el('span', {}, x)))] : []), body,
+      el('div', { className: 'sog-foot' }, more, shareButton(v.title, hnUrl(p.id)), saveButton(v)));
+  }
+  function jobsView() {
+    const c = jobCfg();
+    const field = (value, placeholder, label) => el('input', { type: 'search', value, placeholder, 'aria-label': label, enterkeyhint: 'search', autocapitalize: 'none', autocorrect: 'off', autocomplete: 'off' });
+    const region = field(c.region, 'Region, z. B. Berlin, Deutschland, Europa', 'Region');
+    const word = field(c.word, 'Stichwort, z. B. Rust oder Backend', 'Stichwort');
+    const world = el('button', { type: 'button', className: 'sog-chip', 'aria-pressed': String(c.world) }, 'Remote weltweit mit');
+    const out = el('div', {});
+    const count = el('p', { className: 'sog-count', 'aria-live': 'polite' });
+    const draw = () => {
+      const now = { region: region.value, word: word.value, world: world.getAttribute('aria-pressed') === 'true' };
+      save('jobcfg', now);
+      const hit = jobs.posts.filter((p) => fits(p, now));
+      count.textContent = `${hit.length} von ${jobs.posts.length} Stellen passen`;
+      out.replaceChildren(...hit.slice(0, 60).map(jobCard), ...(hit.length > 60 ? [el('p', { className: 'sog-count' }, 'Grenz die Suche weiter ein, dann siehst du den Rest.')] : []));
+    };
+    let wait = 0;
+    const soon = () => { clearTimeout(wait); wait = setTimeout(draw, 250); };
+    region.addEventListener('input', soon);
+    word.addEventListener('input', soon);
+    world.addEventListener('click', () => { world.setAttribute('aria-pressed', String(world.getAttribute('aria-pressed') !== 'true')); draw(); });
+    draw();
+    return [prompt('jobs'), el('h1', {}, 'Jobs'), el('p', { className: 'sog-count' }, jobs.month ? `Aus „Who is hiring?“ (${jobs.month}) und von YC-Firmen` : 'Von YC-Firmen'),
+      el('div', { className: 'sog-filter' }, region, word, world), count, out, btn('Zurück zum Eingang', goHome)];
+  }
+
   // ───────────── Anzeigen ─────────────
   let loading = false;
   let problem = null;
@@ -354,11 +420,12 @@
   let lastShown = '';
   function content() {
     if (problem) return [prompt('fehler'), el('h1', {}, 'Das hat gerade nicht geklappt.'), el('p', {}, `Hacker News oder die Suche antworten nicht (${problem.message}).`), btn('Nochmal versuchen', route, true), btn('Zum Eingang', goHome)];
-    if (loading) return [prompt('lädt'), el('h1', { className: 'sog-cursor' }, view.page === 'edition' ? 'Die Auslese wird gedruckt' : 'Einen Moment'), el('p', {}, 'Ich hole die Daten.')];
+    if (loading) return [prompt('lädt'), el('h1', { className: 'sog-cursor' }, view.page === 'edition' ? 'Die Auslese wird gedruckt' : view.page === 'jobs' ? 'Ich sammle die Stellen' : 'Einen Moment'), el('p', {}, 'Ich hole die Daten.')];
     if (view.page === 'edition') return editionView();
     if (view.page === 'list') return listView();
     if (view.page === 'search') return searchView();
     if (view.page === 'item') return itemView();
+    if (view.page === 'jobs') return jobsView();
     return door();
   }
   function render() {
@@ -381,7 +448,7 @@
     closeLayer();
     problem = null;
     const mine = ++ticket;
-    const ready = view.page === 'home' || view.page === 'list' || (view.page === 'edition' && isCurrent(edition())) || (view.page === 'item' && items.has(view.id)) || (view.page === 'search' && hits?.q === view.q);
+    const ready = view.page === 'home' || view.page === 'list' || (view.page === 'edition' && isCurrent(edition())) || (view.page === 'item' && items.has(view.id)) || (view.page === 'search' && hits?.q === view.q) || (view.page === 'jobs' && jobs && Date.now() - jobs.at < 30 * 60e3);
     loading = !ready;
     render();
     if (view.page === 'item') markSeen(view.id);
@@ -390,6 +457,7 @@
       if (view.page === 'edition') await printEdition();
       else if (view.page === 'item') await loadItem(view.id);
       else if (view.page === 'search') await search(view.q);
+      else if (view.page === 'jobs') await loadJobs();
     } catch (e) { if (mine === ticket) problem = e; }
     if (mine !== ticket) return;
     loading = false;
@@ -517,6 +585,13 @@
   .sog-kids{margin:0 0 0 4px;padding-left:14px;border-left:1px solid var(--sog-line)}
   .sog-c[data-depth="4"] .sog-kids{margin:0;padding-left:0;border:0}
   .sog-ui button.sog-thread{min-height:44px;padding:0;font-size:15px;color:var(--sog-link);margin:0 0 6px}
+  .sog-filter{display:grid;gap:8px;margin:0 0 12px}
+  .sog-ui button.sog-chip{justify-self:start;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--sog-line);font-size:15px;color:var(--sog-soft)}
+  .sog-ui button.sog-chip[aria-pressed="true"]{background:var(--sog-accent);border-color:var(--sog-accent);color:#120800}
+  .sog-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0!important}
+  .sog-tags span{max-width:100%;padding:3px 8px;border-radius:8px;font-size:13px;color:var(--sog-green);background:color-mix(in srgb,var(--sog-green) 12%,transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sog-job .sog-ct{margin-top:12px}
+  .sog-foot > .sog-thread{flex:1;text-align:left;margin:0!important}
   .sog-end{text-align:center;color:var(--sog-soft);margin:34px 0 22px}
   .sog-end p:first-child{color:var(--sog-accent);font-weight:700;letter-spacing:.1em}
   .sog-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--sog-line);font-size:15px}
