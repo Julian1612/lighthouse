@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.1
+// @version      1.2
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -336,7 +336,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.1';
+  const VERSION = '1.2';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -541,7 +541,6 @@
   window.addEventListener('popstate', () => route().catch(giveUp));
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const paintDark = () => document.documentElement.toggleAttribute('data-sog-dark', dark.matches);
-  paintDark();
   dark.addEventListener?.('change', paintDark);
   document.addEventListener('focusin', (e) => { if (e.target.matches?.('.sog-ui input')) document.documentElement.dataset.sogTyping = ''; });
   document.addEventListener('focusout', () => { delete document.documentElement.dataset.sogTyping; });
@@ -684,11 +683,6 @@
     if (shownRoom && !shownRoom.isConnected) document.documentElement.append(shownRoom);
     if (bar && !bar.isConnected) document.documentElement.append(bar);
   }
-  hold();
-  new MutationObserver(hold).observe(document.documentElement, { childList: true });
-  document.addEventListener('DOMContentLoaded', hold);
-  window.addEventListener('load', hold);
-  setInterval(hold, 1000);
 
   // Sicherung: Klappt etwas nicht, zeigen wir lieber die Originalseite als eine schwarze Fläche.
   function giveUp(e) {
@@ -698,6 +692,17 @@
     document.body?.style.removeProperty('display');
     room()?.remove(); bar?.remove(); shownRoom = null;
   }
-  setTimeout(() => { if (view.page !== 'original' && !shownRoom?.isConnected && !room()) giveUp('kein Inhalt'); }, 4000);
-  Promise.resolve().then(route).catch(giveUp);
+  // Safari ruft uns so früh auf, dass es noch nicht einmal <html> gibt. Erst wenn es da ist, legen wir los (wie bei Reddit).
+  function start() {
+    paintDark();
+    hold();
+    new MutationObserver(hold).observe(document.documentElement, { childList: true });
+    document.addEventListener('DOMContentLoaded', hold);
+    window.addEventListener('load', hold);
+    setInterval(hold, 1000);
+    setTimeout(() => { if (view.page !== 'original' && !shownRoom?.isConnected && !room()) giveUp('kein Inhalt'); }, 4000);
+    Promise.resolve().then(route).catch(giveUp);
+  }
+  if (document.documentElement) start();
+  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); start(); } }).observe(document, { childList: true });
 })();

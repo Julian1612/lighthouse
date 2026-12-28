@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      1.2
+// @version      1.3
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
@@ -239,7 +239,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -657,11 +657,6 @@
     if (shownRoom && !shownRoom.isConnected) document.documentElement.append(shownRoom);
     if (bar && !bar.isConnected) document.documentElement.append(bar);
   }
-  hold();
-  new MutationObserver(hold).observe(document.documentElement, { childList: true });
-  document.addEventListener('DOMContentLoaded', hold);
-  window.addEventListener('load', hold);
-  setInterval(hold, 1000);
 
   // Beim Tippen in die Suche verschwindet die Leiste, damit sie nicht über der Tastatur klebt
   document.addEventListener('focusin', (e) => { if (e.target.matches?.('.sog-ui input')) document.documentElement.dataset.sogTyping = ''; });
@@ -675,6 +670,16 @@
     document.body?.style.removeProperty('display');
     room()?.remove(); bar?.remove(); shownRoom = null;
   }
-  setTimeout(() => { if (view.page !== 'original' && !shownRoom?.isConnected && !room()) giveUp('kein Inhalt'); }, 4000);
-  Promise.resolve().then(route).catch(giveUp);
+  // Safari ruft uns so früh auf, dass es noch nicht einmal <html> gibt. Erst wenn es da ist, legen wir los (wie bei Reddit).
+  function start() {
+    hold();
+    new MutationObserver(hold).observe(document.documentElement, { childList: true });
+    document.addEventListener('DOMContentLoaded', hold);
+    window.addEventListener('load', hold);
+    setInterval(hold, 1000);
+    setTimeout(() => { if (view.page !== 'original' && !shownRoom?.isConnected && !room()) giveUp('kein Inhalt'); }, 4000);
+    Promise.resolve().then(route).catch(giveUp);
+  }
+  if (document.documentElement) start();
+  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); start(); } }).observe(document, { childList: true });
 })();
