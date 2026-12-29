@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.9
+// @version      6.0
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
 // @description  YouTube als Fernsehprogramm: jeden Morgen eine feste Auswahl aus deinen Abos, dazu Suche und Merkliste. Keine Shorts, keine Vorschläge, kein Autoplay.
 // @match        *://m.youtube.com/*
 // @match        *://www.youtube.com/*
+// @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
 // @exclude      *://*.youtube.com/embed/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -20,6 +21,29 @@
 
 (function () {
   'use strict';
+  // Nach „Neueste Fassung holen“ steht man auf der rohen Code-Seite: zurück zur App, sobald die neue Fassung drin ist
+  if (location.hostname === 'raw.githubusercontent.com') {
+    if (!location.pathname.endsWith('/youtube.user.js') || typeof GM_getValue !== 'function') return;
+    const back = GM_getValue('back', null);
+    if (!back || !back.url || Date.now() - back.at > 30 * 60e3) return;
+    // Im eigenen Tab geöffnet: Tab schließen, die App liegt darunter. Sonst die App hier wieder laden
+    const home = () => { GM_setValue('back', null); try { window.close(); } catch { /* egal */ } setTimeout(() => location.replace(back.url), 400); };
+    const look = () => {
+      const m = /@version\s+([\d.]+)/.exec((document.body && document.body.textContent || '').slice(0, 4000));
+      const mine = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : '';
+      if (m && mine && m[1] === mine) { home(); return; } // schon die neue Fassung: gleich zurück
+      if (!document.body || document.getElementById('sog-back')) return;
+      const b = document.createElement('button');
+      b.id = 'sog-back';
+      b.type = 'button';
+      b.textContent = 'Fertig, zurück zur App';
+      b.setAttribute('style', 'position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483647;min-height:56px;border:0;border-radius:18px;background:#1d1d1a;color:#f2ecdc;font:600 18px -apple-system,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)');
+      b.addEventListener('click', home);
+      document.body.appendChild(b);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true }); else look();
+    return;
+  }
   if (window.top !== window.self || window.__ohneSog) return;
   window.__ohneSog = true;
 
@@ -2366,7 +2390,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.9';
+  const VERSION = '6.0';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2379,7 +2403,12 @@
     save('fresh', { at: Date.now(), v });
     return v;
   }
-  const install = () => location.assign(`${SOURCE}.user.js`);
+  // In einem neuen Tab, damit die App hier stehen bleibt; geht das nicht, dann eben hier
+  const install = () => {
+    if (hasGM) GM_setValue('back', { url: location.href, at: Date.now() });
+    const w = window.open(`${SOURCE}.user.js`, '_blank');
+    if (!w) location.assign(`${SOURCE}.user.js`);
+  };
   function freshCard() {
     const box = el('div', { className: 'sog-fresh' });
     const fill = (v) => { if (v && newer(v, VERSION)) box.replaceChildren(el('button', { type: 'button', className: 'sog-main', onclick: install }, 'Neue Fassung da', el('small', {}, `Tippen, um ${v} zu installieren`))); };

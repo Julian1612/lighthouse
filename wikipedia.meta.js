@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      2.7
+// @version      2.8
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -17,6 +17,7 @@
 // @match        https://duckduckgo.com/*
 // @match        https://www.bing.com/search*
 // @match        https://www.ecosia.org/search*
+// @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addStyle

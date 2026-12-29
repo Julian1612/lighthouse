@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.8
+// @version      1.9
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
+// @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -21,6 +22,29 @@
 
 (() => {
   'use strict';
+  // Nach „Neueste Fassung holen“ steht man auf der rohen Code-Seite: zurück zur App, sobald die neue Fassung drin ist
+  if (location.hostname === 'raw.githubusercontent.com') {
+    if (!location.pathname.endsWith('/arxiv.user.js') || typeof GM_getValue !== 'function') return;
+    const back = GM_getValue('back', null);
+    if (!back || !back.url || Date.now() - back.at > 30 * 60e3) return;
+    // Im eigenen Tab geöffnet: Tab schließen, die App liegt darunter. Sonst die App hier wieder laden
+    const home = () => { GM_setValue('back', null); try { window.close(); } catch { /* egal */ } setTimeout(() => location.replace(back.url), 400); };
+    const look = () => {
+      const m = /@version\s+([\d.]+)/.exec((document.body && document.body.textContent || '').slice(0, 4000));
+      const mine = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : '';
+      if (m && mine && m[1] === mine) { home(); return; } // schon die neue Fassung: gleich zurück
+      if (!document.body || document.getElementById('sog-back')) return;
+      const b = document.createElement('button');
+      b.id = 'sog-back';
+      b.type = 'button';
+      b.textContent = 'Fertig, zurück zur App';
+      b.setAttribute('style', 'position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483647;min-height:56px;border:0;border-radius:18px;background:#1d1d1a;color:#f2ecdc;font:600 18px -apple-system,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)');
+      b.addEventListener('click', home);
+      document.body.appendChild(b);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true }); else look();
+    return;
+  }
 
   // ───────────── Prüfstand: Klappt etwas nicht, steht oben ein Kasten mit Fehler und Ablauf ─────────────
   // Immer zu sehen mit #sogdebug am Ende der Adresse.
@@ -434,11 +458,16 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.8';
+  const VERSION = '1.9';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
-  const install = () => location.assign(`${SOURCE}.user.js`);
+  // In einem neuen Tab, damit die App hier stehen bleibt; geht das nicht, dann eben hier
+  const install = () => {
+    if (hasGM) GM_setValue('back', { url: location.href, at: Date.now() });
+    const w = window.open(`${SOURCE}.user.js`, '_blank');
+    if (!w) location.assign(`${SOURCE}.user.js`);
+  };
   function freshCard() {
     const box = el('div', { className: 'sog-fresh' });
     latest().then((v) => { if (newer(v, VERSION)) box.replaceChildren(el('button', { type: 'button', className: 'sog-main', onclick: install }, 'Neue Fassung da', el('small', {}, `Tippen, um ${v} zu installieren`))); }).catch(() => {});
