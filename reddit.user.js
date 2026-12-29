@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.6
+// @version      5.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -59,31 +59,32 @@
   const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'deskLater', 'list', 'channels', 'offline', 'luck', 'stats', 'subs', 'older', 'surprise', 'edition', 'printed', 'look', 'night', 'blocked', 'allowed', 'authors', 'liking', 'desk']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
-  // ───────────── Nachtruhe: ab 23 Uhr fährt die App herunter ─────────────
+  // ───────────── Ruhezeit: die App fährt herunter, nur die Suche bleibt ─────────────
   // Ausgabe, Zufall und Merkliste schlafen dann. Eine konkrete Frage darf man noch suchen, nach einer Rückfrage.
   const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
   const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
   const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const late = () => { const h = new Date().getHours(); return h >= 21 || h < 6; }; // spätabends anders formuliert als tagsüber
   function isNight() {
     const c = nightCfg();
     if (!c.on) return false;
     const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
     return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
   }
-  const nightNote = () => el('p', { className: 'sog-hint' }, `Nachtruhe bis ${nightCfg().to} Uhr. Ausgabe, Zufall und Merkliste schlafen schon. Eine konkrete Frage kannst du noch suchen.`);
-  const nightDoor = (form) => [el('h1', {}, 'Gute Nacht'), nightNote(), form];
-  const nightPage = () => [el('h1', {}, 'Gute Nacht'), nightNote(), btn('Zum Eingang', goHome, true)];
+  const nightNote = () => el('p', { className: 'sog-hint' }, `Ruhezeit bis ${nightCfg().to} Uhr. Ausgabe, Zufall und Merkliste machen Pause. Eine konkrete Frage kannst du noch suchen.`);
+  const nightDoor = (form) => [el('h1', {}, 'Ruhezeit'), nightNote(), form];
+  const nightPage = () => [el('h1', {}, 'Ruhezeit'), nightNote(), btn('Zum Eingang', goHome, true)];
   function nightAsk(then) {
     if (!isNight()) { then(); return; }
-    openLayer(el('h2', {}, 'Es ist schon spät'), el('p', {}, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
-      btn('Lieber schlafen', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
+    openLayer(el('h2', {}, late() ? 'Es ist schon spät' : 'Gerade ist Ruhezeit'), el('p', {}, late() ? 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.' : 'Die Frage ist später auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
+      btn(late() ? 'Lieber schlafen' : 'Lieber nicht', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
   }
   function nightSection() {
     const c = nightCfg();
     const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); };
-    const b = el('button', { type: 'button', 'aria-label': 'Nachtruhe', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
-    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Nachtruhe ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
-    return [el('h3', {}, 'Nachtruhe'), el('div', { className: 'sog-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Ausgabe, Zufall und Merkliste schlafen, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
+    const b = el('button', { type: 'button', 'aria-label': 'Ruhezeit', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
+    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Ruhezeit ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
+    return [el('h3', {}, 'Ruhezeit'), el('div', { className: 'sog-row' }, el('span', {}, 'Ruhezeit einschalten', el('small', {}, 'Ausgabe, Zufall und Merkliste machen Pause, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
   }
   let nightWas = null;
   function nightTick() {
@@ -2251,7 +2252,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.6';
+  const VERSION = '5.7';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

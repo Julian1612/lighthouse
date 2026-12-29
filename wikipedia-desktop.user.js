@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog, Desktop
 // @namespace    julian.wikipedia.desktop.ohne-sog
-// @version      1.1
+// @version      1.2
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.1';
+  const VERSION = '1.2';
   const KEY = 'ld:';
   // Auf dem Handy übernimmt „Wikipedia ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -34,10 +34,11 @@
   let cfg = { ...CFG0, ...load('cfg', {}) };
   const setCfg = (patch) => { cfg = { ...cfg, ...patch }; save('cfg', cfg); apply(); };
 
-  // ---------- Nachtruhe: ab 23 Uhr fährt die App herunter ----------
+  // ---------- Ruhezeit: die App fährt herunter, nur die Suche bleibt ----------
   const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
   const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
   const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const late = () => { const h = new Date().getHours(); return h >= 21 || h < 6; }; // spätabends anders formuliert als tagsüber
   function isNight() {
     const c = nightCfg();
     if (!c.on) return false;
@@ -49,25 +50,25 @@
   const nightGrant = () => { try { sessionStorage.setItem(KEY + 'nightok', String(Date.now())); } catch { /* egal */ } };
   function nightAsk(then, no) {
     if (!isNight() || nightOk()) { then(); return; }
-    const l = openLayer(el('p', { className: 'ld-kicker' }, 'Nachtruhe'), el('div', { className: 'ld-hero' }, 'Es ist schon spät.'),
-      el('p', { className: 'ld-say' }, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da. Willst du wirklich jetzt danach suchen?'),
+    const l = openLayer(el('p', { className: 'ld-kicker' }, 'Ruhezeit'), el('div', { className: 'ld-hero' }, late() ? 'Es ist schon spät.' : 'Gerade ist Ruhezeit.'),
+      el('p', { className: 'ld-say' }, late() ? 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da. Willst du wirklich jetzt danach suchen?' : 'Die Frage ist später auch noch da. Willst du wirklich jetzt danach suchen?'),
       el('div', { className: 'ld-pair' },
         el('button', { type: 'button', className: 'ld-alt', onclick: () => { nightGrant(); closeLayer(); then(); } }, 'Ja, kurz suchen'),
-        el('button', { type: 'button', className: 'ld-main', onclick: () => { closeLayer(); if (no) no(); } }, 'Lieber schlafen')));
+        el('button', { type: 'button', className: 'ld-main', onclick: () => { closeLayer(); if (no) no(); } }, late() ? 'Lieber schlafen' : 'Lieber nicht')));
     l.dataset.firm = '1';
   }
   function nightGroup(group, onChange) {
     const c = nightCfg();
     const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); if (onChange) onChange(); };
-    const b = el('button', { type: 'button', className: 'ld-switch', 'aria-label': 'Nachts herunterfahren', 'aria-pressed': String(c.on) });
+    const b = el('button', { type: 'button', className: 'ld-switch', 'aria-label': 'Ruhezeit einschalten', 'aria-pressed': String(c.on) });
     b.addEventListener('click', () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); });
     const time = (label, k) => {
-      const i = el('input', { type: 'time', className: 'ld-time', value: c[k], 'aria-label': 'Nachtruhe ' + label.toLowerCase() });
+      const i = el('input', { type: 'time', className: 'ld-time', value: c[k], 'aria-label': 'Ruhezeit ' + label.toLowerCase() });
       i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); });
       return el('label', { className: 'ld-row' }, el('span', {}, label), i);
     };
-    return group('Nachtruhe',
-      el('div', { className: 'ld-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Hauptseite, Zufall und Merkliste schlafen, nur die Suche bleibt')), b),
+    return group('Ruhezeit',
+      el('div', { className: 'ld-row' }, el('span', {}, 'Ruhezeit einschalten', el('small', {}, 'Hauptseite, Zufall und Merkliste machen Pause, nur die Suche bleibt')), b),
       time('Ab', 'from'), time('Bis', 'to'));
   }
   let nightWas = null;
@@ -85,10 +86,10 @@
   function sleepCard() {
     const old = document.querySelector('.ld-night');
     if (!isNight() || !isMain()) { if (old) old.remove(); return; }
-    const text = `Nachtruhe bis ${nightCfg().to} Uhr. Artikel des Tages, Nachrichten und Zufall schlafen schon. Eine konkrete Frage kannst du oben noch suchen.`;
+    const text = `Ruhezeit bis ${nightCfg().to} Uhr. Artikel des Tages, Nachrichten und Zufall machen Pause. Eine konkrete Frage kannst du oben noch suchen.`;
     if (old) { old.querySelector('p').textContent = text; return; }
     const spot = document.querySelector('#bodyContent') || document.querySelector('#content');
-    if (spot) spot.insertBefore(el('div', { className: 'ld-night ld-ui' }, el('b', {}, 'Gute Nacht'), el('p', {}, text)), spot.firstChild);
+    if (spot) spot.insertBefore(el('div', { className: 'ld-night ld-ui' }, el('b', {}, 'Ruhezeit'), el('p', {}, text)), spot.firstChild);
   }
   // Suche nachts erst nach der Rückfrage
   function guardSearch() {
@@ -196,7 +197,7 @@
   .ld-ask nav{display:flex;flex-wrap:wrap;gap:8px}
   .ld-ask nav > *{display:inline-flex;align-items:center;min-height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--ld-line);background:var(--ld-bg);text-decoration:none!important;font-size:14px;font-weight:600}
   .ld-ask nav > a:first-child{background:var(--ld-accent);border-color:var(--ld-accent);color:var(--ld-on)!important}
-  /* Nachtruhe */
+  /* Ruhezeit */
   html[data-ld-sleep] :is(#n-randompage,#p-navigation li#n-randompage,.vector-main-menu #n-randompage){display:none!important}
   html[data-ld-sleep] .ld-night ~ .mw-body-content,html[data-ld-sleep] .ld-night ~ #mw-content-text{display:none!important}
   .ld-night{margin:28px 0 40px;padding:28px 30px;border-radius:22px;background:var(--ld-card)}
@@ -253,7 +254,7 @@
     if (t.length - 1 < quiet) return;
     const first = t[0];
     const box = el('div', { className: 'ld-ask ld-ui', role: 'note' },
-      el('b', {}, isNight() ? `${t.length - 1} Sprünge seit „${first.title}“, und es ist schon spät` : `${t.length - 1} Sprünge seit „${first.title}“`),
+      el('b', {}, isNight() && late() ? `${t.length - 1} Sprünge seit „${first.title}“, und es ist schon spät` : `${t.length - 1} Sprünge seit „${first.title}“`),
       el('ol', { 'aria-label': 'Dein Weg' }, ...t.map((x) => el('li', {}, el('a', { href: x.path }, x.title)))),
       el('nav', {},
         el('a', { href: first.path }, `Zurück zu „${first.title}“`),

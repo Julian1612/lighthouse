@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.7
+// @version      1.8
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -58,9 +58,8 @@
   try {
 
   // ───────────── Stellschrauben ─────────────
-  const SEMINAR_SIZE = 6;     // so viele Paper hat ein Seminar
+  const SEMINAR_SIZE = 16;    // so viele Paper hat ein Seminar
   const SEMINAR_HOUR = 7;     // dann erscheint das nächste
-  const PER_FIELD = 2;        // höchstens so viele aus einem Fachgebiet, damit es nicht eintönig wird
   const LIST_MAX = 20;
   const API = 'https://export.arxiv.org/api/query';
   const HF = 'https://huggingface.co/api/daily_papers';
@@ -82,32 +81,44 @@
   const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking', 'look', 'night']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
-  // ───────────── Nachtruhe: ab 23 Uhr fährt die App herunter ─────────────
+  // ───────────── Ruhezeit: die App fährt herunter, nur die Suche bleibt ─────────────
   // Seminar und Merkliste schlafen dann. Eine konkrete Frage darf man noch suchen, nach einer Rückfrage.
   const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
   const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
   const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const late = () => { const h = new Date().getHours(); return h >= 21 || h < 6; }; // spätabends anders formuliert als tagsüber
   function isNight() {
     const c = nightCfg();
     if (!c.on) return false;
     const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
     return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
   }
-  const nightNote = () => el('p', { className: 'sog-hint' }, `Nachtruhe bis ${nightCfg().to} Uhr. Seminar und Merkliste schlafen schon. Eine konkrete Frage kannst du noch suchen.`);
-  const nightDoor = (form) => [el('h1', {}, 'Gute Nacht'), nightNote(), form];
-  const nightPage = () => [el('h1', {}, 'Gute Nacht'), nightNote(), btn('Zum Eingang', goHome, true)];
+  const nightNote = () => el('p', { className: 'sog-hint' }, `Ruhezeit bis ${nightCfg().to} Uhr. Seminar und Merkliste machen Pause. Eine konkrete Frage kannst du noch suchen.`);
+  const nightDoor = (form) => [el('h1', {}, 'Ruhezeit'), nightNote(), form];
+  const nightPage = () => [el('h1', {}, 'Ruhezeit'), nightNote(), btn('Zum Eingang', goHome, true)];
   function nightAsk(then) {
     if (!isNight()) { then(); return; }
-    openLayer(el('h2', {}, 'Es ist schon spät'), el('p', {}, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
-      btn('Lieber schlafen', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
+    openLayer(el('h2', {}, late() ? 'Es ist schon spät' : 'Gerade ist Ruhezeit'), el('p', {}, late() ? 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.' : 'Die Frage ist später auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
+      btn(late() ? 'Lieber schlafen' : 'Lieber nicht', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
   }
   function nightSection() {
     const c = nightCfg();
     const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); };
-    const b = el('button', { type: 'button', 'aria-label': 'Nachtruhe', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
-    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Nachtruhe ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
-    return [el('h3', {}, 'Nachtruhe'), el('div', { className: 'sog-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Seminar und Merkliste schlafen, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
+    const b = el('button', { type: 'button', 'aria-label': 'Ruhezeit', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
+    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Ruhezeit ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
+    return [el('h3', {}, 'Ruhezeit'), el('div', { className: 'sog-row' }, el('span', {}, 'Ruhezeit einschalten', el('small', {}, 'Seminar und Merkliste machen Pause, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
   }
+  // Safaris untere Leiste in der Hintergrundfarbe, sonst nimmt sie die Farbe des Fertig-Knopfs an
+  function paintBar() {
+    if (!document.head) return;
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--sog-paper').trim();
+    if (!c) return;
+    for (const o of document.querySelectorAll('meta[name="theme-color"]:not([data-sog-bar])')) o.remove();
+    let m = document.querySelector('meta[name="theme-color"][data-sog-bar]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; m.setAttribute('data-sog-bar', ''); document.head.append(m); }
+    if (m.content !== c) m.content = c;
+  }
+  setInterval(paintBar, 1500);
   let nightWas = null;
   function nightTick() {
     const n = isNight();
@@ -282,10 +293,17 @@
     if (isCurrent(seminar())) return;
     const mine = myFields();
     const cats = FIELDS.filter((f) => mine.includes(f[0])).flatMap((f) => f[2]);
-    const query = cats.map((c) => `cat:${c}`).join(' OR ');
-    const wantsHF = mine.some((f) => f === 'ki' || f === 'bild' || f === 'stat');
-    const [feed, hf] = await Promise.all([getText(`${API}?search_query=${encodeURIComponent(query)}&sortBy=submittedDate&sortOrder=descending&max_results=150`).then(readFeed),
-      wantsHF ? getJSON(`${HF}?limit=60`).catch(() => []) : Promise.resolve([])]);
+    // Jedes Fachgebiet einzeln fragen: sonst verdrängt die tägliche KI-Flut alle anderen
+    const each = Math.max(40, Math.round(160 / mine.length));
+    const wantsHF = mine.includes('ki');
+    const hfP = wantsHF ? getJSON(`${HF}?limit=40`).catch(() => []) : Promise.resolve([]);
+    const feed = [];
+    for (const f of FIELDS.filter((x) => mine.includes(x[0]))) {
+      const query = f[2].map((c) => `cat:${c}`).join(' OR ');
+      if (feed.length) await new Promise((ok) => setTimeout(ok, 800)); // arXiv mag keine schnellen Serien
+      try { feed.push(...readFeed(await getText(`${API}?search_query=${encodeURIComponent(query)}&sortBy=submittedDate&sortOrder=descending&max_results=${each}`))); } catch { /* ein Fachgebiet darf fehlen */ }
+    }
+    const hf = await hfP;
     for (const p of feed) keep(p);
     for (const h of hf) {
       const id = h.paper?.id;
@@ -298,22 +316,27 @@
     const pool = [...new Set([...feed.map((p) => p.id), ...hf.map((h) => h.paper?.id).filter(Boolean)])].map((id) => papers.get(id))
       .filter((p) => p?.title && p.abs && !old.has(p.id) && !read.has(p.id) && Date.now() - p.at < 10 * 864e5)
       .map((p) => ({ p, s: score(p) })).sort((a, b) => b.s - a.s);
+    // Reihum aus jedem deiner Fachgebiete das jeweils Beste, damit kein Thema alles füllt
     const pick = [];
-    const per = new Map();
-    for (const { p } of pool) {
-      if (pick.length >= SEMINAR_SIZE - 1) break;
-      const f = fieldOf(p.cat)[0];
-      if ((per.get(f) || 0) >= PER_FIELD && mine.length > 1) continue;
-      per.set(f, (per.get(f) || 0) + 1);
+    const lanes = mine.map((k) => pool.filter(({ p }) => (fieldOf(p.cat)[0] || mine[0]) === k));
+    const strays = pool.filter(({ p }) => !mine.includes(fieldOf(p.cat)[0]));
+    if (strays.length) lanes[0].push(...strays);
+    for (const lane of lanes) lane.sort((a, b) => b.s - a.s);
+    for (let i = 0; pick.length < SEMINAR_SIZE - 1 && lanes.some((l) => l.length); i = (i + 1) % lanes.length) {
+      const next = lanes[i].shift();
+      if (!next) continue;
+      const { p } = next;
       pick.push({ id: p.id, why: (p.votes || 0) >= 30 ? 'Viel beachtet' : taste(p) > 0.6 ? 'Passt zu dir' : '' });
     }
     // Ein Platz bleibt für etwas, das der Algorithmus nicht vorne hätte: so bleibt es überraschend
-    const others = pool.slice(SEMINAR_SIZE * 2).filter(({ p }) => !pick.some((x) => x.id === p.id));
+    const others = pool.filter(({ p }) => !pick.some((x) => x.id === p.id));
     const wild = others[Math.floor(Math.random() * Math.min(others.length, 40))]?.p;
     if (wild) pick.push({ id: wild.id, why: 'Mal was anderes' });
     if (!pick.length) throw new Error('leer');
     const s = slotNow();
-    save('seminar', { key: s.key, day: s.day, fields: mine.join(','), from: pool.length, items: pick.map((x) => ({ ...x, ...papers.get(x.id) })) });
+    // Der Rest bleibt für „Zufälliges Paper“, nur die Nummern
+    const rest = others.map(({ p }) => p.id).filter((id) => id !== wild?.id).slice(0, 120);
+    save('seminar', { key: s.key, day: s.day, fields: mine.join(','), from: pool.length, rest, items: pick.map((x) => ({ ...x, ...papers.get(x.id) })) });
     save('printed', [...old, ...pick.map((x) => x.id)].slice(-1500));
   }
   const seen = () => new Set(load('seen', []));
@@ -411,7 +434,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.7';
+  const VERSION = '1.8';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -435,6 +458,7 @@
   const look = () => ({ ...LOOK0, ...(load('look', {}) || {}) });
   const darkWanted = (auto) => { const t = look().theme; return t === 'hell' ? false : t === 'dunkel' ? true : t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : auto; };
   function applyLook() {
+    setTimeout(paintBar, 0);
     const l = look();
     const r = document.documentElement;
     if (!r) return;
@@ -625,7 +649,16 @@
     if (isNight()) return nightDoor(form);
     return [el('h1', {}, 'Was willst du verstehen?'), freshCard(), form,
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=seminar') }, art(FIELDS.find((f) => f[0] === myFields()[0])?.[3] || 'λ'), el('span', {}, 'Heutiges Seminar', el('small', {}, seminarState()))),
+      el('button', { type: 'button', className: 'sog-ticket', onclick: luckyPaper }, art('?'), el('span', {}, 'Zufälliges Paper', el('small', {}, 'Eins aus deinen Fachgebieten, einfach so'))),
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=merkliste') }, el('span', { className: 'sog-art' }, svgOf([BOOKMARK])), el('span', {}, 'Deine Merkliste', el('small', {}, !n ? 'Noch leer' : n === 1 ? 'Ein Paper' : `${n} Paper`)))];
+  }
+  // Zufällig, aber nur aus deinen Fachgebieten und nichts schon Gelesenes
+  async function luckyPaper() {
+    if (!isCurrent(seminar())) { go('/?ansicht=seminar'); return; }
+    const read = seen();
+    const left = (seminar().rest || []).filter((id) => !read.has(id));
+    if (!left.length) { go('/?ansicht=seminar'); return; }
+    go('/abs/' + left[Math.floor(Math.random() * left.length)]);
   }
   function card(p, why, read) {
     const lead = sentences(p.abs || '')[0] || '';

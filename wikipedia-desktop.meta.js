@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog, Desktop
 // @namespace    julian.wikipedia.desktop.ohne-sog
-// @version      1.1
+// @version      1.2
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse

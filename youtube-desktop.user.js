@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.7
+// @version      1.8
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.7';
+  const VERSION = '1.8';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -39,10 +39,11 @@
   if (!cfg.v14) { cfg = { ...cfg, cols: cfg.cols === 4 ? 3 : cfg.cols, v14: true }; save('cfg', cfg); }
   const setCfg = (patch) => { cfg = { ...cfg, ...patch }; save('cfg', cfg); apply(); };
 
-  // ---------- Nachtruhe: ab 23 Uhr fährt die App herunter ----------
+  // ---------- Ruhezeit: die App fährt herunter, nur die Suche bleibt ----------
   const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
   const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
   const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  const late = () => { const h = new Date().getHours(); return h >= 21 || h < 6; }; // spätabends anders formuliert als tagsüber
   function isNight() {
     const c = nightCfg();
     if (!c.on) return false;
@@ -54,25 +55,25 @@
   const nightGrant = () => { try { sessionStorage.setItem(KEY + 'nightok', String(Date.now())); } catch { /* egal */ } };
   function nightAsk(then, no) {
     if (!isNight() || nightOk()) { then(); return; }
-    const l = openLayer(el('p', { className: 'yd-kicker' }, 'Nachtruhe'), el('div', { className: 'yd-hero' }, 'Es ist schon spät.'),
-      el('p', { className: 'yd-say' }, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da. Willst du wirklich jetzt danach suchen?'),
+    const l = openLayer(el('p', { className: 'yd-kicker' }, 'Ruhezeit'), el('div', { className: 'yd-hero' }, late() ? 'Es ist schon spät.' : 'Gerade ist Ruhezeit.'),
+      el('p', { className: 'yd-say' }, late() ? 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da. Willst du wirklich jetzt danach suchen?' : 'Die Frage ist später auch noch da. Willst du wirklich jetzt danach suchen?'),
       el('div', { className: 'yd-pair' },
         el('button', { type: 'button', className: 'yd-alt', onclick: () => { nightGrant(); closeLayer(); then(); } }, 'Ja, kurz suchen'),
-        el('button', { type: 'button', className: 'yd-main', onclick: () => { closeLayer(); if (no) no(); } }, 'Lieber schlafen')));
+        el('button', { type: 'button', className: 'yd-main', onclick: () => { closeLayer(); if (no) no(); } }, late() ? 'Lieber schlafen' : 'Lieber nicht')));
     l.dataset.firm = '1';
   }
   function nightGroup(group, onChange) {
     const c = nightCfg();
     const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); if (onChange) onChange(); };
-    const b = el('button', { type: 'button', className: 'yd-switch', 'aria-label': 'Nachts herunterfahren', 'aria-pressed': String(c.on) });
+    const b = el('button', { type: 'button', className: 'yd-switch', 'aria-label': 'Ruhezeit einschalten', 'aria-pressed': String(c.on) });
     b.addEventListener('click', () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); });
     const time = (label, k) => {
-      const i = el('input', { type: 'time', className: 'yd-time', value: c[k], 'aria-label': 'Nachtruhe ' + label.toLowerCase() });
+      const i = el('input', { type: 'time', className: 'yd-time', value: c[k], 'aria-label': 'Ruhezeit ' + label.toLowerCase() });
       i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); });
       return el('label', { className: 'yd-row' }, el('span', {}, label), i);
     };
-    return group('Nachtruhe',
-      el('div', { className: 'yd-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Startseite, Abos und Später ansehen schlafen, nur die Suche bleibt')), b),
+    return group('Ruhezeit',
+      el('div', { className: 'yd-row' }, el('span', {}, 'Ruhezeit einschalten', el('small', {}, 'Startseite, Abos und Später ansehen machen Pause, nur die Suche bleibt')), b),
       time('Ab', 'from'), time('Bis', 'to'));
   }
   let nightWas = null;
@@ -85,7 +86,7 @@
     if (nightWas !== null && n !== nightWas) onPage();
     nightWas = n;
   }
-  const sleepText = () => `Nachtruhe bis ${nightCfg().to} Uhr. Startseite, Abos und Später ansehen schlafen schon. Eine konkrete Frage kannst du noch suchen.`;
+  const sleepText = () => `Ruhezeit bis ${nightCfg().to} Uhr. Startseite, Abos und Später ansehen machen Pause. Eine konkrete Frage kannst du noch suchen.`;
   let sleepBox = null;
   // Suche nachts erst nach der Rückfrage, auch aus YouTubes eigenem Suchfeld
   function askOnSearch() {
@@ -348,7 +349,7 @@
   .yd-tickets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .yd-tickets a{min-height:84px;border-radius:22px;background:var(--sog-card);font-size:20px;font-weight:700;letter-spacing:-.01em;grid-template-columns:64px 1fr}
   html[data-yd-calm-motion] .yd-ui,html[data-yd-calm-motion] .yd-ui *{animation:none!important;transition:none!important}
-  /* Nachtruhe: nur noch die Suche */
+  /* Ruhezeit: nur noch die Suche */
   .yd-sleep{display:none}
   html[data-yd-sleep]:not([data-yd-page="watch"]):not([data-yd-page="search"]) .yd-home.yd-sleep{display:block!important}
   html[data-yd-sleep] .yd-home:not(.yd-sleep){display:none!important}
@@ -559,7 +560,7 @@
     closeLayer();
     const sheet = el('div', { className: 'yd-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Wege' },
       el('p', { className: 'yd-kicker' }, dateLine()),
-      el('h2', {}, isNight() ? 'Gute Nacht' : 'Wohin?'),
+      el('h2', {}, isNight() ? 'Ruhezeit' : 'Wohin?'),
       isNight() ? el('p', { className: 'yd-say' }, sleepText()) : el('nav', { className: 'yd-tickets' },
         ticket('/feed/subscriptions', TV, 'Deine Abos', 'Neues von deinen Kanälen'),
         ticket('/playlist?list=WL', CLOCKI, 'Später ansehen'),
@@ -615,7 +616,7 @@
       const q = el('input', { type: 'search', name: 'search_query', placeholder: 'Eine konkrete Frage', 'aria-label': 'Suchen', autocomplete: 'off' });
       sleepBox = el('div', { className: 'yd-home yd-sleep yd-ui' }, el('div', {},
         el('p', { className: 'yd-kicker' }, dateLine()),
-        el('h1', {}, 'Gute Nacht'),
+        el('h1', {}, 'Ruhezeit'),
         el('p', { className: 'yd-say' }, sleepText()),
         searchForm(q)));
       document.body.appendChild(sleepBox);
