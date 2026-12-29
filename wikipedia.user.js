@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      2.4
+// @version      2.5
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -82,9 +82,45 @@
 
   const KEY = 'wikiSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'list', 'offline', 'sheet', 'learned', 'topics', 'opened', 'look']);
+  const DURABLE = new Set(['cfg', 'days', 'list', 'offline', 'sheet', 'learned', 'topics', 'opened', 'look', 'night']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
+  // ───────────── Nachtruhe: ab 23 Uhr fährt die App herunter ─────────────
+  // Blatt, Zufall und Merkliste schlafen dann. Eine konkrete Frage darf man noch suchen, nach einer Rückfrage.
+  const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
+  const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
+  const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function isNight() {
+    const c = nightCfg();
+    if (!c.on) return false;
+    const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
+    return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
+  }
+  const nightNote = () => el('p', { className: 'sog-hint' }, `Nachtruhe bis ${nightCfg().to} Uhr. Blatt, Zufall und Merkliste schlafen schon. Eine konkrete Frage kannst du noch suchen.`);
+  const nightDoor = (form) => [el('h1', {}, 'Gute Nacht'), nightNote(), form];
+  const nightPage = () => [el('h1', {}, 'Gute Nacht'), nightNote(), btn('Zum Eingang', goHome, true)];
+  function nightAsk(then) {
+    if (!isNight()) { then(); return; }
+    openLayer(el('h2', {}, 'Es ist schon spät'), el('p', {}, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
+      btn('Lieber schlafen', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
+  }
+  function nightSection() {
+    const c = nightCfg();
+    const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); };
+    const b = el('button', { type: 'button', 'aria-label': 'Nachtruhe', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
+    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Nachtruhe ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
+    return [el('h3', {}, 'Nachtruhe'), el('div', { className: 'sog-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Blatt, Zufall und Merkliste schlafen, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
+  }
+  let nightWas = null;
+  function nightTick() {
+    const n = isNight();
+    document.documentElement.toggleAttribute('data-sog-sleep', n);
+    if (nightWas !== null && n !== nightWas) route();
+    nightWas = n;
+  }
+  setInterval(nightTick, 30000);
+  setTimeout(nightTick, 0);
+
   function load(k, d) {
     if (hasGM && DURABLE.has(k)) {
       const v = GM_getValue(k);
@@ -295,7 +331,7 @@
   .sog-swatches button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:var(--c)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
   .sog-swatches button.sog-sw-app{background:conic-gradient(from 90deg,#3f6b52,#2a6496,#7d4a7b,#b0532c,#3f6b52)!important}
   .sog-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)!important}
-  .sog-done{position:sticky;bottom:0;margin:24px -4px 0;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sog-paper) 30%)}
+  .sog-done{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));margin:24px -4px 0;padding:10px 4px calc(6px + env(safe-area-inset-bottom));background:var(--sog-paper);box-shadow:0 -18px 14px -6px var(--sog-paper)}
   .sog-done > button{width:100%!important;margin:0!important}
   html[data-sog-accent] .sog-ui button.sog-main{color:#fff!important}
   `;
@@ -332,6 +368,11 @@
 
   // ───────────── Aussehen ─────────────
   const CSS = `
+
+  html[data-sog-sleep] .sog-save{display:none!important}
+  .sog-night-time{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;text-align:left!important}
+  .sog-night-time > span{font-size:17px;text-align:left}
+  .sog-night-time input{flex:none!important;width:auto!important;min-width:0!important;min-height:36px!important;margin:0!important;padding:4px 12px!important;border-radius:10px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 10%,transparent)!important;color:var(--sog-ink)!important;font:inherit;font-size:17px!important;font-variant-numeric:tabular-nums;text-align:center}
   html[data-sog-page]:not([data-sog-page="original"]){background:var(--sog-paper)!important}
   html[data-sog-page]:not([data-sog-page="original"]) body{display:none!important}
   /* Auf den Originalseiten nur Spendenaufrufe und App-Hinweise weg */
@@ -1512,7 +1553,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '2.4';
+  const VERSION = '2.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -1544,7 +1585,7 @@
   function door() {
     const input = el('input', { type: 'search', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, placeholder: 'Begriff oder Thema', 'aria-label': 'Suche', enterkeyhint: 'search' });
     const form = el('form', {}, input, el('button', { type: 'submit' }, 'Suchen'));
-    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); if (q) search(q); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); if (q) nightAsk(() => search(q)); });
     const s = LANG === 'de' ? sheetNow() : null;
     const main = s ? [...(s.lead ? [s.lead] : []), ...s.picks] : [];
     const done = main.filter((v) => isRead(v.t)).length;
@@ -1557,6 +1598,7 @@
     colour(pic, cover);
     const kept = mineNow();
     const pile = el('button', { type: 'button', className: 'sog-ticket', onclick: openShelf }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, !kept.length ? 'Noch leer' : kept.length === 1 ? kept[0].t : `${kept.length} Artikel`)));
+    if (isNight()) return nightDoor(form);
     return [el('h1', {}, load('offline', {}).name || 'Mein Lexikon'), freshCard(), form, cover,
       ...(LANG === 'de' ? [any] : []), pile];
   }
@@ -1588,6 +1630,7 @@
       el('h3', {}, read.length ? `Gelesen, ${read.length} ${read.length === 1 ? 'Artikel' : 'Artikel'}` : 'Gelesen'),
       ...(read.length ? read.slice(0, 15).map((x) => el('div', { className: 'sog-row' }, el('span', {}, x.t, el('small', {}, new Date(x.at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }))))) : [el('p', {}, 'Noch nichts.')]),
       el('h3', {}, 'Name'), field('Name deines Lexikons', 'name', 'Mein Lexikon'),
+      ...nightSection(),
       ...lookSection(updateLight, { dim: true }),
       btn('Fertig', () => { closeLayer(); if (view.page !== 'original' && view.page !== 'article') route(); else updateBar(); }, true));
     tidySettings(layer);
@@ -1597,7 +1640,8 @@
   let loading = false;
   let problem = null;
   function content() {
-    if (view.page === 'home') return doorView === 'list' ? shelf() : door();
+    if (view.page === 'home') return doorView === 'list' && !isNight() ? shelf() : door();
+    if (isNight() && view.page === 'sheet') return nightPage();
     if (problem) {
       return [el('h1', {}, problem.gone ? 'Diesen Artikel gibt es nicht' : 'Das hat nicht geklappt'),
         el('p', {}, problem.gone ? `Zu „${view.title}“ steht hier noch nichts.` : problem.wait ? 'Wikipedia bremst gerade. Warte ein paar Minuten.' : navigator.onLine === false ? 'Du bist gerade offline.' : `Wikipedia hat nicht richtig geantwortet (${problem.message}).`),

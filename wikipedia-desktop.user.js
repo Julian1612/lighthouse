@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog, Desktop
 // @namespace    julian.wikipedia.desktop.ohne-sog
-// @version      1.0
+// @version      1.1
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.0';
+  const VERSION = '1.1';
   const KEY = 'ld:';
   // Auf dem Handy übernimmt „Wikipedia ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -33,6 +33,82 @@
   const CFG0 = { jumps: 5, banners: true, quiet: false, size: 0, pause: 30, limit: 0 };
   let cfg = { ...CFG0, ...load('cfg', {}) };
   const setCfg = (patch) => { cfg = { ...cfg, ...patch }; save('cfg', cfg); apply(); };
+
+  // ---------- Nachtruhe: ab 23 Uhr fährt die App herunter ----------
+  const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
+  const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
+  const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function isNight() {
+    const c = nightCfg();
+    if (!c.on) return false;
+    const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
+    return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
+  }
+  // Nach einem „Ja, kurz suchen“ zehn Minuten Ruhe vor der Frage
+  const nightOk = () => { try { return Date.now() - Number(sessionStorage.getItem(KEY + 'nightok') || 0) < 10 * 60e3; } catch { return false; } };
+  const nightGrant = () => { try { sessionStorage.setItem(KEY + 'nightok', String(Date.now())); } catch { /* egal */ } };
+  function nightAsk(then, no) {
+    if (!isNight() || nightOk()) { then(); return; }
+    const l = openLayer(el('p', { className: 'ld-kicker' }, 'Nachtruhe'), el('div', { className: 'ld-hero' }, 'Es ist schon spät.'),
+      el('p', { className: 'ld-say' }, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da. Willst du wirklich jetzt danach suchen?'),
+      el('div', { className: 'ld-pair' },
+        el('button', { type: 'button', className: 'ld-alt', onclick: () => { nightGrant(); closeLayer(); then(); } }, 'Ja, kurz suchen'),
+        el('button', { type: 'button', className: 'ld-main', onclick: () => { closeLayer(); if (no) no(); } }, 'Lieber schlafen')));
+    l.dataset.firm = '1';
+  }
+  function nightGroup(group, onChange) {
+    const c = nightCfg();
+    const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); if (onChange) onChange(); };
+    const b = el('button', { type: 'button', className: 'ld-switch', 'aria-label': 'Nachts herunterfahren', 'aria-pressed': String(c.on) });
+    b.addEventListener('click', () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); });
+    const time = (label, k) => {
+      const i = el('input', { type: 'time', className: 'ld-time', value: c[k], 'aria-label': 'Nachtruhe ' + label.toLowerCase() });
+      i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); });
+      return el('label', { className: 'ld-row' }, el('span', {}, label), i);
+    };
+    return group('Nachtruhe',
+      el('div', { className: 'ld-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Hauptseite, Zufall und Merkliste schlafen, nur die Suche bleibt')), b),
+      time('Ab', 'from'), time('Bis', 'to'));
+  }
+  let nightWas = null;
+  function nightTick() {
+    const n = isNight();
+    const h = root();
+    if (!h) return;
+    h.toggleAttribute('data-ld-sleep', n);
+    if (document.body) sleepCard();
+    if (nightWas !== null && n !== nightWas && pill) { pill.remove(); pill = null; mount(); }
+    nightWas = n;
+  }
+  const isMain = () => /^\/wiki\/(Wikipedia:Hauptseite|Main_Page)$/.test(location.pathname) || (location.pathname === '/' );
+  // Auf der Hauptseite nachts nur ein ruhiger Gruß, die Suche steht oben
+  function sleepCard() {
+    const old = document.querySelector('.ld-night');
+    if (!isNight() || !isMain()) { if (old) old.remove(); return; }
+    const text = `Nachtruhe bis ${nightCfg().to} Uhr. Artikel des Tages, Nachrichten und Zufall schlafen schon. Eine konkrete Frage kannst du oben noch suchen.`;
+    if (old) { old.querySelector('p').textContent = text; return; }
+    const spot = document.querySelector('#bodyContent') || document.querySelector('#content');
+    if (spot) spot.insertBefore(el('div', { className: 'ld-night ld-ui' }, el('b', {}, 'Gute Nacht'), el('p', {}, text)), spot.firstChild);
+  }
+  // Suche nachts erst nach der Rückfrage
+  function guardSearch() {
+    document.addEventListener('submit', (e) => {
+      const f = e.target;
+      if (!f.querySelector || !f.querySelector('input[name="search"]') || !isNight() || nightOk()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // Wikipedias Suchfeld baut sich während der Frage neu auf, darum die Anfrage gleich mitnehmen
+      const url = (f.action || '/w/index.php') + '?' + new URLSearchParams([...new FormData(f)].filter(([k]) => k));
+      nightAsk(() => location.assign(url));
+    }, true);
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('.cdx-typeahead-search .cdx-menu a, .cdx-search-input .cdx-menu a, .suggestions a');
+      if (!a || !isNight() || nightOk()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      nightAsk(() => location.assign(a.href));
+    }, true);
+  }
 
   // ---------- Bausteine ----------
   function el(tag, props = {}, ...kids) {
@@ -106,7 +182,7 @@
   .ld-step button{width:36px;height:36px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ld-ink) 9%,transparent);font-size:18px}
   .ld-step output{min-width:72px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
   .ld-small{flex:none;min-height:34px;padding:0 12px;border:1px solid var(--ld-line);border-radius:999px;background:transparent;font-size:13px!important}
-  .ld-done{position:sticky;bottom:0;margin:22px -26px 0;padding:16px 26px 22px;background:linear-gradient(transparent,var(--ld-bg) 30%)}
+  .ld-done{position:sticky;bottom:0;margin:22px -26px 0;padding:12px 26px 20px;background:var(--ld-bg);box-shadow:0 -18px 14px -6px var(--ld-bg)}
   .ld-main{width:100%;min-height:48px;border:0;border-radius:14px;background:var(--ld-accent);color:var(--ld-on)!important;font-size:16px!important;font-weight:600}
   .ld-alt{width:100%;min-height:48px;border:1px solid var(--ld-line);border-radius:14px;background:transparent;font-size:16px!important;font-weight:600}
   .ld-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px;padding-bottom:26px}
@@ -120,6 +196,16 @@
   .ld-ask nav{display:flex;flex-wrap:wrap;gap:8px}
   .ld-ask nav > *{display:inline-flex;align-items:center;min-height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--ld-line);background:var(--ld-bg);text-decoration:none!important;font-size:14px;font-weight:600}
   .ld-ask nav > a:first-child{background:var(--ld-accent);border-color:var(--ld-accent);color:var(--ld-on)!important}
+  /* Nachtruhe */
+  html[data-ld-sleep] :is(#n-randompage,#p-navigation li#n-randompage,.vector-main-menu #n-randompage){display:none!important}
+  html[data-ld-sleep] .ld-night ~ .mw-body-content,html[data-ld-sleep] .ld-night ~ #mw-content-text{display:none!important}
+  .ld-night{margin:28px 0 40px;padding:28px 30px;border-radius:22px;background:var(--ld-card)}
+  .ld-night b{display:block;font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin-bottom:10px}
+  .ld-night p{margin:0;max-width:560px;color:var(--ld-soft);font-size:16px}
+  .ld-time{flex:none;min-height:34px;padding:4px 12px;border:0;border-radius:9px;background:color-mix(in srgb,var(--ld-ink) 9%,transparent);color:var(--ld-ink);font:inherit;font-size:15px;font-variant-numeric:tabular-nums}
+  .ld-kicker{margin:0 0 2px;color:var(--ld-soft);font-size:15px}
+  .ld-say{margin:0 0 6px;color:var(--ld-soft);font-size:15px}
+  .ld-hero{font-size:40px;font-weight:700;letter-spacing:-.02em;margin:6px 0 8px;line-height:1.15}
   `;
   function addStyle() {
     if (document.getElementById('ld-style')) return;
@@ -160,17 +246,18 @@
     return t;
   }
   function ask(t) {
-    if (!cfg.jumps || t.length - 1 < cfg.jumps || document.querySelector('.ld-ask')) return;
+    const jumps = isNight() && cfg.jumps ? Math.min(cfg.jumps, 3) : cfg.jumps;
+    if (!jumps || t.length - 1 < jumps || document.querySelector('.ld-ask')) return;
     let quiet = 0;
     try { quiet = Number(sessionStorage.getItem(KEY + 'quiet')) || 0; } catch { /* egal */ }
     if (t.length - 1 < quiet) return;
     const first = t[0];
     const box = el('div', { className: 'ld-ask ld-ui', role: 'note' },
-      el('b', {}, `${t.length - 1} Sprünge seit „${first.title}“`),
+      el('b', {}, isNight() ? `${t.length - 1} Sprünge seit „${first.title}“, und es ist schon spät` : `${t.length - 1} Sprünge seit „${first.title}“`),
       el('ol', { 'aria-label': 'Dein Weg' }, ...t.map((x) => el('li', {}, el('a', { href: x.path }, x.title)))),
       el('nav', {},
         el('a', { href: first.path }, `Zurück zu „${first.title}“`),
-        el('button', { type: 'button', onclick: () => { try { sessionStorage.setItem(KEY + 'quiet', String(t.length - 1 + cfg.jumps)); } catch { /* egal */ } box.remove(); } }, 'Hier weiterlesen'),
+        el('button', { type: 'button', onclick: () => { try { sessionStorage.setItem(KEY + 'quiet', String(t.length - 1 + jumps)); } catch { /* egal */ } box.remove(); } }, 'Hier weiterlesen'),
         el('button', { type: 'button', onclick: () => { try { sessionStorage.setItem(KEY + 'trail', JSON.stringify([t[t.length - 1]])); sessionStorage.removeItem(KEY + 'quiet'); } catch { /* egal */ } box.remove(); } }, 'Hier neu anfangen')));
     const spot = document.querySelector('#bodyContent') || document.querySelector('#content');
     if (spot) spot.insertBefore(box, spot.firstChild);
@@ -278,11 +365,12 @@
     openLayer(
       el('h2', {}, 'Wikipedia ohne Sog'),
       el('p', {}, `Heute ${clock(spent())} hier. Alles hier gilt sofort.`),
-      group(`Merkliste, ${marks.length} von ${LIST_MAX}`, ...(marks.length ? marks : [el('div', { className: 'ld-row' }, el('span', {}, el('small', {}, 'Noch leer. Unten rechts merkst du dir einen Artikel.')))])),
+      isNight() ? null : group(`Merkliste, ${marks.length} von ${LIST_MAX}`, ...(marks.length ? marks : [el('div', { className: 'ld-row' }, el('span', {}, el('small', {}, 'Noch leer. Unten rechts merkst du dir einen Artikel.')))])),
       group('Weniger Sog',
         stepper('jumps', 'Nachfragen nach', 1, 20, 'Sprüngen', 'Wenn du von Link zu Link gehst'),
         sw('banners', 'Keine Spendenbanner'),
         sw('quiet', 'Ruhigere Links', 'Links im Text sehen aus wie Text, nur unterstrichen')),
+      nightGroup(group),
       group('Zeit',
         stepper('pause', 'Atempause alle', 5, 120, 'Min.', 'Nach so viel Zeit am Stück'),
         stepper('limit', 'Am Tag höchstens', 15, 480, 'Min.', 'Danach eine freundliche Bremse')),
@@ -297,7 +385,7 @@
   function mount() {
     addStyle();
     if (!pill || !pill.isConnected) {
-      const mark = isArticle() ? el('button', { type: 'button', 'aria-label': 'Merken', title: marked() ? 'Von der Merkliste nehmen' : 'Merken', 'aria-pressed': String(marked()) }, icon(MARK)) : null;
+      const mark = isArticle() && !isNight() ? el('button', { type: 'button', 'aria-label': 'Merken', title: marked() ? 'Von der Merkliste nehmen' : 'Merken', 'aria-pressed': String(marked()) }, icon(MARK)) : null;
       if (mark) mark.addEventListener('click', () => toggleMark(mark));
       pill = el('div', { className: 'ld-pill ld-ui', role: 'status' }, el('span', {}, ''), mark,
         el('button', { type: 'button', 'aria-label': 'Einstellungen', title: 'Einstellungen', onclick: settings }, icon(GEAR)));
@@ -306,12 +394,15 @@
     showTime();
   }
   function start() {
+    root().toggleAttribute('data-ld-sleep', isNight());
     apply();
     addStyle();
-    const go = () => { mount(); ask(step()); };
+    const go = () => { nightTick(); mount(); ask(step()); };
+    guardSearch();
     if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, { once: true });
     for (const t of ['mousemove', 'keydown', 'wheel', 'click']) window.addEventListener(t, () => { lastInput = Date.now(); }, { passive: true, capture: true });
     setInterval(tick, 15e3);
+    setInterval(nightTick, 30e3);
   }
   if (root()) start();
   else new MutationObserver((_, o) => { if (root()) { o.disconnect(); start(); } }).observe(document, { childList: true });

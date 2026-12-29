@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      5.6
+// @version      5.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -52,9 +52,45 @@
   const SUBS = '/feed/subscriptions';
   const KEY = 'ohneSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm', 'look']);
+  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm', 'look', 'night']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
+  // ───────────── Nachtruhe: ab 23 Uhr fährt die App herunter ─────────────
+  // Programm und Merkliste schlafen dann. Eine konkrete Frage darf man noch suchen, nach einer Rückfrage.
+  const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
+  const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
+  const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function isNight() {
+    const c = nightCfg();
+    if (!c.on) return false;
+    const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
+    return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
+  }
+  const nightNote = () => el('p', { className: 'sog-hint' }, `Nachtruhe bis ${nightCfg().to} Uhr. Programm und Merkliste schlafen schon. Eine konkrete Frage kannst du noch suchen.`);
+  const nightDoor = (form) => [el('h1', {}, 'Gute Nacht'), nightNote(), form];
+  const nightPage = () => [el('h1', {}, 'Gute Nacht'), nightNote(), btn('Zum Eingang', goHome, true)];
+  function nightAsk(then) {
+    if (!isNight()) { then(); return; }
+    openLayer(el('h2', {}, 'Es ist schon spät'), el('p', {}, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
+      btn('Lieber schlafen', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
+  }
+  function nightSection() {
+    const c = nightCfg();
+    const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); };
+    const b = el('button', { type: 'button', 'aria-label': 'Nachtruhe', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
+    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Nachtruhe ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
+    return [el('h3', {}, 'Nachtruhe'), el('div', { className: 'sog-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Programm und Merkliste schlafen, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
+  }
+  let nightWas = null;
+  function nightTick() {
+    const n = isNight();
+    document.documentElement.toggleAttribute('data-sog-sleep', n);
+    if (nightWas !== null && n !== nightWas) renderRoom(true);
+    nightWas = n;
+  }
+  setInterval(nightTick, 30000);
+  setTimeout(nightTick, 0);
+
   function load(k, d) {
     if (hasGM && DURABLE.has(k)) {
       const v = GM_getValue(k);
@@ -264,7 +300,7 @@
   .sog-swatches button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:var(--c)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
   .sog-swatches button.sog-sw-app{background:conic-gradient(from 90deg,#3f6b52,#2a6496,#7d4a7b,#b0532c,#3f6b52)!important}
   .sog-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)!important}
-  .sog-done{position:sticky;bottom:0;margin:24px -4px 0;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sog-paper) 30%)}
+  .sog-done{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));margin:24px -4px 0;padding:10px 4px calc(6px + env(safe-area-inset-bottom));background:var(--sog-paper);box-shadow:0 -18px 14px -6px var(--sog-paper)}
   .sog-done > button{width:100%!important;margin:0!important}
   html[data-sog-accent] .sog-ui button.sog-main{color:#fff!important}
   `;
@@ -322,6 +358,11 @@
 
   const SHEETS = '[class*="BottomSheetLayoutHost"],[class*="bottom-sheet-layout"],.ytSpecBottomSheetLayoutHost,bottom-sheet-container,ytm-bottom-sheet-renderer,.bottom-sheet-layout,ytm-menu-popup-renderer,ytm-menu-service-item-renderer,ytd-popup-container,tp-yt-iron-dropdown,tp-yt-paper-dialog,ytd-menu-popup-renderer,yt-sheet-view-model,yt-contextual-sheet-layout,yt-list-view-model,ytm-dialog,yt-dialog-view-model,dialog,[role="dialog"],[role="menu"],[aria-modal="true"],ytm-engagement-panel,ytd-engagement-panel-section-list-renderer,you-chat-item-view-model,yt-chat-input-view-model,ytm-mobile-topbar-renderer .topbar-menu-button-avatar-button';
   const CSS = `
+
+  html[data-sog-sleep] .sog-save{display:none!important}
+  .sog-night-time{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;text-align:left!important}
+  .sog-night-time > span{font-size:17px;text-align:left}
+  .sog-night-time input{flex:none!important;width:auto!important;min-width:0!important;min-height:36px!important;margin:0!important;padding:4px 12px!important;border-radius:10px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 10%,transparent)!important;color:var(--sog-ink)!important;font:inherit;font-size:17px!important;font-variant-numeric:tabular-nums;text-align:center}
   html [data-sog-hide][data-sog-hide][data-sog-hide]{display:none!important}
   html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"]) body{visibility:hidden!important}
   html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"]){overflow:hidden!important}
@@ -1482,6 +1523,14 @@
     return v;
   }
 
+  // Nachtruhe: statt Programm oder Regal nur ein ruhiger Hinweis
+  function nightRoom(view) {
+    if (room?.isConnected && room.dataset.night === '1' && room.dataset.view === view) return;
+    room?.remove();
+    room = el('main', { className: 'sog-ui sog-room', 'data-view': view, 'data-night': '1' }, el('div', { className: 'sog-box' }, ...nightPage()));
+    document.documentElement.append(room);
+  }
+
   // ───────────── Der Eingang ─────────────
   let room = null;
   let roomView = 'door';
@@ -1492,7 +1541,7 @@
     if (room?.dataset.view === 'program') { room.remove(); room = null; }
     if (pageName() !== 'home') { room?.remove(); room = null; return; }
     if (room?.isConnected && !force) return;
-    const box = el('div', { className: 'sog-box' }, ...(roomView === 'list' ? listView() : doorView()));
+    const box = el('div', { className: 'sog-box' }, ...(roomView === 'list' && !isNight() ? listView() : doorView()));
     const next = el('main', { className: 'sog-ui sog-room', 'data-home': roomView }, box);
     const top = room?.isConnected && room.dataset.home === roomView ? room.scrollTop : 0;
     room?.remove();
@@ -2224,6 +2273,7 @@
   }
   function renderProgram(force) {
     if (pageName() !== 'subs') return;
+    if (isNight() && !stamm().on) { nightRoom('program'); return; }
     if (room?.isConnected && room.dataset.view === 'program' && !force) return;
     const top = room?.dataset.view === 'program' ? room.scrollTop : 0;
     const next = el('main', { className: 'sog-ui sog-room', 'data-view': 'program' }, el('div', { className: 'sog-box' }, ...programView()));
@@ -2237,6 +2287,7 @@
   let shelfSince = 0;
   function renderShelf() {
     if (pageName() !== 'shelf') { shelfSince = 0; return; }
+    if (isNight() && !stamm().on) { nightRoom('shelf'); return; }
     shelfSince = shelfSince || Date.now();
     const videos = new Map();
     const lists = new Map();
@@ -2314,7 +2365,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.6';
+  const VERSION = '5.7';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2492,8 +2543,9 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const q = input.value.replace(/\s+/g, ' ').trim();
-      if (q) go('/results?search_query=' + encodeURIComponent(q));
+      if (q) nightAsk(() => go('/results?search_query=' + encodeURIComponent(q)));
     });
+    if (isNight()) return nightDoor(form);
     return [
       el('h1', {}, 'Was möchtest du wissen?'), freshCard(), form,
       el('button', { type: 'button', className: 'sog-ticket', onclick: goSubs }, art(programDay(), 208, 240), el('span', {}, 'Heute im Programm', el('small', {}, programState()))),
@@ -2655,6 +2707,7 @@
         if (x.channel) row.append(el('button', { type: 'button', 'aria-label': `${x.channel} vertrauen`, onclick: (e) => { setAi(x, false); e.target.textContent = 'Vertraut'; } }, 'Vertrauen'));
         return row;
       }) : none('Bisher nichts.')),
+      ...nightSection(),
       ...lookSection(updateLight, { dim: true }),
       el('h3', {}, ''),
       btn('Fertig', () => { closeLayer(); refresh(); if (was) resume(); }, true),

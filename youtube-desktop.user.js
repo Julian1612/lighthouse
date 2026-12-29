@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog, Desktop
 // @namespace    julian.youtube.desktop.ohne-sog
-// @version      1.6
+// @version      1.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube-desktop.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,7 +16,7 @@
 
 (() => {
   'use strict';
-  const VERSION = '1.6';
+  const VERSION = '1.7';
   const KEY = 'yd:';
   // Auf dem Handy übernimmt „YouTube ohne Sog“, hier nur der Computer
   if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) return;
@@ -38,6 +38,61 @@
   // Fassung 1.4: ruhiger als vorher, also einmal auf 3 pro Reihe
   if (!cfg.v14) { cfg = { ...cfg, cols: cfg.cols === 4 ? 3 : cfg.cols, v14: true }; save('cfg', cfg); }
   const setCfg = (patch) => { cfg = { ...cfg, ...patch }; save('cfg', cfg); apply(); };
+
+  // ---------- Nachtruhe: ab 23 Uhr fährt die App herunter ----------
+  const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
+  const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
+  const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function isNight() {
+    const c = nightCfg();
+    if (!c.on) return false;
+    const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
+    return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
+  }
+  // Nach einem „Ja, kurz suchen“ zehn Minuten Ruhe vor der Frage
+  const nightOk = () => { try { return Date.now() - Number(sessionStorage.getItem(KEY + 'nightok') || 0) < 10 * 60e3; } catch { return false; } };
+  const nightGrant = () => { try { sessionStorage.setItem(KEY + 'nightok', String(Date.now())); } catch { /* egal */ } };
+  function nightAsk(then, no) {
+    if (!isNight() || nightOk()) { then(); return; }
+    const l = openLayer(el('p', { className: 'yd-kicker' }, 'Nachtruhe'), el('div', { className: 'yd-hero' }, 'Es ist schon spät.'),
+      el('p', { className: 'yd-say' }, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da. Willst du wirklich jetzt danach suchen?'),
+      el('div', { className: 'yd-pair' },
+        el('button', { type: 'button', className: 'yd-alt', onclick: () => { nightGrant(); closeLayer(); then(); } }, 'Ja, kurz suchen'),
+        el('button', { type: 'button', className: 'yd-main', onclick: () => { closeLayer(); if (no) no(); } }, 'Lieber schlafen')));
+    l.dataset.firm = '1';
+  }
+  function nightGroup(group, onChange) {
+    const c = nightCfg();
+    const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); if (onChange) onChange(); };
+    const b = el('button', { type: 'button', className: 'yd-switch', 'aria-label': 'Nachts herunterfahren', 'aria-pressed': String(c.on) });
+    b.addEventListener('click', () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); });
+    const time = (label, k) => {
+      const i = el('input', { type: 'time', className: 'yd-time', value: c[k], 'aria-label': 'Nachtruhe ' + label.toLowerCase() });
+      i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); });
+      return el('label', { className: 'yd-row' }, el('span', {}, label), i);
+    };
+    return group('Nachtruhe',
+      el('div', { className: 'yd-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Startseite, Abos und Später ansehen schlafen, nur die Suche bleibt')), b),
+      time('Ab', 'from'), time('Bis', 'to'));
+  }
+  let nightWas = null;
+  function nightTick() {
+    const n = isNight();
+    const h = root();
+    if (!h) return;
+    h.toggleAttribute('data-yd-sleep', n);
+    if (sleepBox) sleepBox.querySelector('p.yd-say').textContent = sleepText();
+    if (nightWas !== null && n !== nightWas) onPage();
+    nightWas = n;
+  }
+  const sleepText = () => `Nachtruhe bis ${nightCfg().to} Uhr. Startseite, Abos und Später ansehen schlafen schon. Eine konkrete Frage kannst du noch suchen.`;
+  let sleepBox = null;
+  // Suche nachts erst nach der Rückfrage, auch aus YouTubes eigenem Suchfeld
+  function askOnSearch() {
+    if (pageOf() !== 'search' || !isNight() || nightOk()) { root().removeAttribute('data-yd-asking'); return; }
+    root().setAttribute('data-yd-asking', '');
+    nightAsk(() => root().removeAttribute('data-yd-asking'), () => location.assign(homePath()));
+  }
 
   // ---------- Bausteine ----------
   function el(tag, props = {}, ...kids) {
@@ -259,7 +314,7 @@
   .yd-step{display:flex;align-items:center;gap:6px;flex:none}
   .yd-step button{width:40px;height:40px;border:0;border-radius:50%;background:color-mix(in srgb,var(--sog-ink) 9%,transparent);font-size:20px}
   .yd-step output{min-width:78px;text-align:center;font-weight:700}
-  .yd-done{position:sticky;bottom:0;margin:26px -34px 0;padding:16px 34px 28px;background:linear-gradient(transparent,var(--sog-paper) 30%)}
+  .yd-done{position:sticky;bottom:0;margin:26px -34px 0;padding:12px 34px 24px;background:var(--sog-paper);box-shadow:0 -18px 14px -6px var(--sog-paper)}
   .yd-main{display:block;width:100%;min-height:60px;border:0;border-radius:18px;background:var(--sog-accent);color:var(--sog-on)!important;font-size:18px!important;font-weight:600;text-align:center;transition:transform .15s}
   .yd-alt{display:block;width:100%;min-height:60px;border:0;border-radius:18px;background:var(--sog-card);font-size:18px!important;font-weight:600;text-align:center;transition:transform .15s}
   :is(.yd-main,.yd-alt):active{transform:scale(.985)}
@@ -293,6 +348,14 @@
   .yd-tickets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .yd-tickets a{min-height:84px;border-radius:22px;background:var(--sog-card);font-size:20px;font-weight:700;letter-spacing:-.01em;grid-template-columns:64px 1fr}
   html[data-yd-calm-motion] .yd-ui,html[data-yd-calm-motion] .yd-ui *{animation:none!important;transition:none!important}
+  /* Nachtruhe: nur noch die Suche */
+  .yd-sleep{display:none}
+  html[data-yd-sleep]:not([data-yd-page="watch"]):not([data-yd-page="search"]) .yd-home.yd-sleep{display:block!important}
+  html[data-yd-sleep] .yd-home:not(.yd-sleep){display:none!important}
+  html[data-yd-sleep]:not([data-yd-page="watch"]):not([data-yd-page="search"]) :is(ytd-page-manager,tp-yt-app-drawer#guide,ytd-mini-guide-renderer),html[data-yd-asking] ytd-page-manager{visibility:hidden!important}
+  .yd-sleep h1{margin-bottom:18px!important}
+  .yd-sleep .yd-say{margin:0 0 30px;max-width:560px}
+  .yd-time{flex:none;min-height:36px;padding:4px 12px;border:0;border-radius:10px;background:color-mix(in srgb,var(--sog-ink) 9%,transparent);color:var(--sog-ink);font:inherit;font-size:16px;font-variant-numeric:tabular-nums}
   `;
   function addStyle() {
     const s = document.getElementById('yd-style');
@@ -340,6 +403,8 @@
     shown = 0;
     mount();
     tidy();
+    nightTick();
+    askOnSearch();
   }
 
   const GONE = /^(Erkunden|Explore|Trends|Trending|Mehr von YouTube|More from YouTube)$/i;
@@ -494,8 +559,8 @@
     closeLayer();
     const sheet = el('div', { className: 'yd-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Wege' },
       el('p', { className: 'yd-kicker' }, dateLine()),
-      el('h2', {}, 'Wohin?'),
-      el('nav', { className: 'yd-tickets' },
+      el('h2', {}, isNight() ? 'Gute Nacht' : 'Wohin?'),
+      isNight() ? el('p', { className: 'yd-say' }, sleepText()) : el('nav', { className: 'yd-tickets' },
         ticket('/feed/subscriptions', TV, 'Deine Abos', 'Neues von deinen Kanälen'),
         ticket('/playlist?list=WL', CLOCKI, 'Später ansehen'),
         ticket('/feed/playlists', LISTI, 'Playlists'),
@@ -503,6 +568,16 @@
         ticket('/feed/channels', PEOPLE, 'Kanäle', 'Alle deine Abos')));
     layer = el('div', { className: 'yd-veil yd-ui yd-left', onclick: (e) => { if (e.target === layer) closeLayer(); } }, sheet);
     document.body.appendChild(layer);
+  }
+  function searchForm(q) {
+    const f = el('form', { action: '/results', method: 'get', role: 'search' }, q, el('button', { type: 'submit' }, 'Suchen'));
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = q.value.trim();
+      if (!v) { q.focus(); return; }
+      nightAsk(() => { nightGrant(); location.assign('/results?search_query=' + encodeURIComponent(v)); });
+    });
+    return f;
   }
   const ticket = (href, ic, title, sub) => el('a', { href }, icon(ic), el('span', {}, title, sub ? el('small', {}, sub) : null));
 
@@ -528,7 +603,7 @@
       homeBox = el('div', { className: 'yd-home yd-ui' }, el('div', {},
         el('p', { className: 'yd-kicker' }, dateLine()),
         el('h1', {}, 'Was möchtest du sehen?'),
-        el('form', { action: '/results', method: 'get', role: 'search' }, q, el('button', { type: 'submit' }, 'Suchen')),
+        searchForm(q),
         el('nav', { className: 'yd-tickets' },
           ticket('/feed/subscriptions', TV, 'Deine Abos', 'Neues von deinen Kanälen'),
           ticket('/playlist?list=WL', CLOCKI, 'Später ansehen', 'Was du dir gemerkt hast'),
@@ -536,8 +611,18 @@
           ticket('/feed/channels', PEOPLE, 'Kanäle', 'Alle deine Abos'))));
       document.body.appendChild(homeBox);
     }
+    if (!sleepBox || !sleepBox.isConnected) {
+      const q = el('input', { type: 'search', name: 'search_query', placeholder: 'Eine konkrete Frage', 'aria-label': 'Suchen', autocomplete: 'off' });
+      sleepBox = el('div', { className: 'yd-home yd-sleep yd-ui' }, el('div', {},
+        el('p', { className: 'yd-kicker' }, dateLine()),
+        el('h1', {}, 'Gute Nacht'),
+        el('p', { className: 'yd-say' }, sleepText()),
+        searchForm(q)));
+      document.body.appendChild(sleepBox);
+    }
     const guide = cfg.guide ? 0 : document.querySelector('tp-yt-app-drawer#guide[opened]') ? 240 : document.querySelector('ytd-mini-guide-renderer[visible], ytd-mini-guide-renderer:not([hidden])') ? 72 : 0;
     homeBox.style.setProperty('--yd-guide', guide + 'px');
+    sleepBox.style.setProperty('--yd-guide', '0px');
   }
 
   // ---------- Zeit ----------
@@ -557,6 +642,7 @@
     if (now - lastTick > 10 * 60e3) since = 0;
     lastTick = now;
     paint(); // abends wird es von selbst dunkel
+    nightTick();
     if (document.visibilityState !== 'visible' || !(playing() || now - lastInput < 60e3)) return;
     const days = load('days', {});
     days[today()] = (days[today()] || 0) + 15;
@@ -655,6 +741,7 @@
         sw('about', 'Kurzbeschreibung unter Videos', 'In Abos und auf Kanälen, damit du vorher weißt, worum es geht'),
         sw('explore', 'Erkunden und Trends ausblenden', 'Falls du YouTubes Seitenleiste nutzt'),
         sw('badge', 'Keine Zahl an der Glocke')),
+      nightGroup(group),
       group('Zeit',
         step('pause', 'Atempause alle', 5, 0, 120, 'Min.', 'Erinnert dich nach so viel Zeit am Stück'),
         step('limit', 'Am Tag höchstens', 15, 0, 480, 'Min.', 'Danach eine freundliche Bremse')),
@@ -674,6 +761,7 @@
   // ---------- Start ----------
   if (reroute()) return;
   function start() {
+    nightTick();
     new MutationObserver(fixTheme).observe(root(), { attributes: true, subtree: true, attributeFilter: ['dark', 'light'] });
     apply();
     addStyle();

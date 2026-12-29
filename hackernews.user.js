@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      1.6
+// @version      1.7
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
@@ -67,9 +67,45 @@
 
   // ───────────── Speicher: fest in Tampermonkey, kurzlebiges im Browser ─────────────
   const KEY = 'hnSog.';
-  const DURABLE = new Set(['list', 'days', 'seen', 'edition', 'printed', 'jobcfg', 'look']);
+  const DURABLE = new Set(['list', 'days', 'seen', 'edition', 'printed', 'jobcfg', 'look', 'night']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
+  // ───────────── Nachtruhe: ab 23 Uhr fährt die App herunter ─────────────
+  // Auslese und Merkliste schlafen dann. Eine konkrete Frage darf man noch suchen, nach einer Rückfrage.
+  const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
+  const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
+  const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function isNight() {
+    const c = nightCfg();
+    if (!c.on) return false;
+    const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
+    return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
+  }
+  const nightNote = () => el('p', { className: 'sog-hint' }, `Nachtruhe bis ${nightCfg().to} Uhr. Auslese und Merkliste schlafen schon. Eine konkrete Frage kannst du noch suchen.`);
+  const nightDoor = (form) => [el('h1', {}, 'Gute Nacht'), nightNote(), form];
+  const nightPage = () => [el('h1', {}, 'Gute Nacht'), nightNote(), btn('Zum Eingang', goHome, true)];
+  function nightAsk(then) {
+    if (!isNight()) { then(); return; }
+    openLayer(el('h2', {}, 'Es ist schon spät'), el('p', {}, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
+      btn('Lieber schlafen', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
+  }
+  function nightSection() {
+    const c = nightCfg();
+    const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); };
+    const b = el('button', { type: 'button', 'aria-label': 'Nachtruhe', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
+    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Nachtruhe ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
+    return [el('h3', {}, 'Nachtruhe'), el('div', { className: 'sog-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Auslese und Merkliste schlafen, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
+  }
+  let nightWas = null;
+  function nightTick() {
+    const n = isNight();
+    document.documentElement.toggleAttribute('data-sog-sleep', n);
+    if (nightWas !== null && n !== nightWas) route();
+    nightWas = n;
+  }
+  setInterval(nightTick, 30000);
+  setTimeout(nightTick, 0);
+
   function load(k, d) {
     if (hasGM && DURABLE.has(k)) {
       const v = GM_getValue(k);
@@ -278,7 +314,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.6';
+  const VERSION = '1.7';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -447,7 +483,7 @@
   .sog-swatches button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:var(--c)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
   .sog-swatches button.sog-sw-app{background:conic-gradient(from 90deg,#3f6b52,#2a6496,#7d4a7b,#b0532c,#3f6b52)!important}
   .sog-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)!important}
-  .sog-done{position:sticky;bottom:0;margin:24px -4px 0;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sog-paper) 30%)}
+  .sog-done{position:sticky;bottom:-30px;margin:24px -4px 0;padding:10px 4px calc(6px + env(safe-area-inset-bottom));background:var(--sog-paper);box-shadow:0 -18px 14px -6px var(--sog-paper)}
   .sog-done > button{width:100%!important;margin:0!important}
   html[data-sog-accent] .sog-ui button.sog-main{color:#fff!important}
   `;
@@ -458,6 +494,7 @@
     openLayer(el('h2', {}, 'Einstellungen'), freshButton(),
       el('h3', {}, 'Heute'), el('p', {}, `Du warst heute ${mins(today)} hier.`),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : [el('p', {}, 'Noch leer.')]),
+      ...nightSection(),
       ...lookSection(null, { autoLabel: 'Terminal' }),
       el('h3', {}, ''), btn('Fertig', () => { closeLayer(); render(); }, true));
     tidySettings(layer);
@@ -476,8 +513,9 @@
   function door() {
     const input = el('input', { type: 'search', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, placeholder: 'grep …', 'aria-label': 'Suche', enterkeyhint: 'search' });
     const form = el('form', {}, input, el('button', { type: 'submit' }, 'Suchen'));
-    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); if (q) go('/?ansicht=suche&q=' + encodeURIComponent(q)); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); if (q) nightAsk(() => go('/?ansicht=suche&q=' + encodeURIComponent(q))); });
     const n = list().length;
+    if (isNight()) return nightDoor(form);
     return [prompt(''), el('h1', { className: 'sog-cursor' }, 'Was willst du wissen?'), freshCard(), form,
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=auslese') }, termArt('>_'), el('span', {}, 'Heutige Auslese', el('small', {}, editionState()))),
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=merkliste') }, shelfArt(), el('span', {}, 'Deine Merkliste', el('small', {}, !n ? 'Noch leer' : n === 1 ? 'Eine Geschichte' : `${n} Geschichten`))),
@@ -613,6 +651,7 @@
   let lastShown = '';
   let shownRoom = null;
   function content() {
+    if (isNight() && (view.page === 'edition' || view.page === 'list')) return nightPage();
     if (problem) return [prompt('fehler'), el('h1', {}, 'Das hat gerade nicht geklappt.'), el('p', {}, `Hacker News oder die Suche antworten nicht (${problem.message}).`), btn('Nochmal versuchen', route, true), btn('Zum Eingang', goHome)];
     if (loading) return [prompt('lädt'), el('h1', { className: 'sog-cursor' }, view.page === 'edition' ? 'Die Auslese wird gedruckt' : view.page === 'jobs' ? 'Ich sammle die Stellen' : 'Einen Moment'), el('p', {}, 'Ich hole die Daten.')];
     if (view.page === 'edition') return editionView();
@@ -714,6 +753,11 @@
 
   // ───────────── Aussehen: ein ruhiges Terminal, Bedienung wie in allen Apps ─────────────
   const CSS = `
+
+  html[data-sog-sleep] .sog-save{display:none!important}
+  .sog-night-time{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;text-align:left!important}
+  .sog-night-time > span{font-size:17px;text-align:left}
+  .sog-night-time input{flex:none!important;width:auto!important;min-width:0!important;min-height:36px!important;margin:0!important;padding:4px 12px!important;border-radius:10px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 10%,transparent)!important;color:var(--sog-ink)!important;font:inherit;font-size:17px!important;font-variant-numeric:tabular-nums;text-align:center}
   html[data-sog-page]:not([data-sog-page="original"]){background:#0b0f0d!important}
   html[data-sog-page]:not([data-sog-page="original"]) body{display:none!important}
   html{--sog-paper:#0b0f0d;--sog-card:#121915;--sog-ink:#dcefe2;--sog-soft:#86a08f;--sog-line:#22302a;--sog-accent:#ff6600;--sog-link:#ff8f45;--sog-green:#45d483;

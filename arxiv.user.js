@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.5
+// @version      1.6
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -79,9 +79,45 @@
 
   // ───────────── Speicher: fest in Tampermonkey, kurzlebiges im Browser ─────────────
   const KEY = 'arxivSog.';
-  const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking', 'look']);
+  const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking', 'look', 'night']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
+  // ───────────── Nachtruhe: ab 23 Uhr fährt die App herunter ─────────────
+  // Seminar und Merkliste schlafen dann. Eine konkrete Frage darf man noch suchen, nach einer Rückfrage.
+  const NIGHT0 = { on: true, from: '23:00', to: '08:30' };
+  const nightCfg = () => ({ ...NIGHT0, ...load('night', {}) });
+  const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+  function isNight() {
+    const c = nightCfg();
+    if (!c.on) return false;
+    const d = new Date(), n = d.getHours() * 60 + d.getMinutes(), a = hm(c.from), b = hm(c.to);
+    return a === b ? false : a > b ? n >= a || n < b : n >= a && n < b;
+  }
+  const nightNote = () => el('p', { className: 'sog-hint' }, `Nachtruhe bis ${nightCfg().to} Uhr. Seminar und Merkliste schlafen schon. Eine konkrete Frage kannst du noch suchen.`);
+  const nightDoor = (form) => [el('h1', {}, 'Gute Nacht'), nightNote(), form];
+  const nightPage = () => [el('h1', {}, 'Gute Nacht'), nightNote(), btn('Zum Eingang', goHome, true)];
+  function nightAsk(then) {
+    if (!isNight()) { then(); return; }
+    openLayer(el('h2', {}, 'Es ist schon spät'), el('p', {}, 'Schlaf dich lieber aus. Die Frage ist morgen auch noch da.'), el('p', {}, 'Willst du wirklich jetzt danach suchen?'),
+      btn('Lieber schlafen', closeLayer, true), btn('Ja, kurz suchen', () => { closeLayer(); then(); }));
+  }
+  function nightSection() {
+    const c = nightCfg();
+    const put = (x) => { save('night', { ...nightCfg(), ...x }); nightTick(); };
+    const b = el('button', { type: 'button', 'aria-label': 'Nachtruhe', 'aria-pressed': String(c.on), onclick: () => { put({ on: !nightCfg().on }); b.setAttribute('aria-pressed', String(nightCfg().on)); b.textContent = nightCfg().on ? 'An' : 'Aus'; } }, c.on ? 'An' : 'Aus');
+    const time = (label, k) => { const i = el('input', { type: 'time', value: c[k], 'aria-label': `Nachtruhe ${label.toLowerCase()}` }); i.addEventListener('change', () => { if (i.value) put({ [k]: i.value }); }); return el('label', { className: 'sog-row sog-night-time' }, el('span', {}, label), i); };
+    return [el('h3', {}, 'Nachtruhe'), el('div', { className: 'sog-row' }, el('span', {}, 'Nachts herunterfahren', el('small', {}, 'Seminar und Merkliste schlafen, nur die Suche bleibt')), b), time('Ab', 'from'), time('Bis', 'to')];
+  }
+  let nightWas = null;
+  function nightTick() {
+    const n = isNight();
+    document.documentElement.toggleAttribute('data-sog-sleep', n);
+    if (nightWas !== null && n !== nightWas) route();
+    nightWas = n;
+  }
+  setInterval(nightTick, 30000);
+  setTimeout(nightTick, 0);
+
   function load(k, d) {
     if (hasGM && DURABLE.has(k)) {
       const v = GM_getValue(k);
@@ -375,7 +411,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.5';
+  const VERSION = '1.6';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -539,7 +575,7 @@
   .sog-swatches button{width:40px!important;height:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;border:0!important;background:var(--c)!important;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
   .sog-swatches button.sog-sw-app{background:conic-gradient(from 90deg,#3f6b52,#2a6496,#7d4a7b,#b0532c,#3f6b52)!important}
   .sog-swatches button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--sog-card),0 0 0 5px var(--sog-ink)!important}
-  .sog-done{position:sticky;bottom:0;margin:24px -4px 0;padding:12px 4px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--sog-paper) 30%)}
+  .sog-done{position:sticky;bottom:-30px;margin:24px -4px 0;padding:10px 4px calc(6px + env(safe-area-inset-bottom));background:var(--sog-paper);box-shadow:0 -18px 14px -6px var(--sog-paper)}
   .sog-done > button{width:100%!important;margin:0!important}
   html[data-sog-accent] .sog-ui button.sog-main{color:#fff!important}
   `;
@@ -565,6 +601,7 @@
       el('p', { className: 'sog-count' }, verdicts().length ? `Gelernt aus ${verdicts().length} Daumen. Davon mehr: ${likes.filter((x) => x[1] > 0).slice(0, 6).map((x) => x[0]).join(', ') || 'noch unklar'}.` : 'Noch leer. Tipp bei Papern auf einen Daumen, dann lernt das Seminar mit.'),
       ...(verdicts().length ? [btn('Geschmack vergessen', (e) => { save('liking', []); model = null; e.currentTarget.remove(); })] : []),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : [el('p', {}, 'Noch leer.')]),
+      ...nightSection(),
       ...lookSection(paintDark, { autoLabel: 'Wie das Gerät' }),
       el('h3', {}, ''), btn('Fertig', () => { closeLayer(); route(); }, true));
     tidySettings(layer);
@@ -582,9 +619,10 @@
   function door() {
     const input = el('input', { type: 'search', autocapitalize: 'none', autocomplete: 'off', autocorrect: 'off', spellcheck: false, placeholder: 'Thema, z. B. quantum error correction', 'aria-label': 'Suche', enterkeyhint: 'search' });
     const form = el('form', {}, input, el('button', { type: 'submit' }, 'Suchen'));
-    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); if (q) go('/?ansicht=suche&q=' + encodeURIComponent(q)); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.replace(/\s+/g, ' ').trim(); if (q) nightAsk(() => go('/?ansicht=suche&q=' + encodeURIComponent(q))); });
     const n = list().length;
     const art = (t) => el('span', { className: 'sog-art sog-letter', 'aria-hidden': 'true' }, t);
+    if (isNight()) return nightDoor(form);
     return [el('h1', {}, 'Was willst du verstehen?'), freshCard(), form,
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=seminar') }, art(FIELDS.find((f) => f[0] === myFields()[0])?.[3] || 'λ'), el('span', {}, 'Heutiges Seminar', el('small', {}, seminarState()))),
       el('button', { type: 'button', className: 'sog-ticket', onclick: () => go('/?ansicht=merkliste') }, el('span', { className: 'sog-art' }, svgOf([BOOKMARK])), el('span', {}, 'Deine Merkliste', el('small', {}, !n ? 'Noch leer' : n === 1 ? 'Ein Paper' : `${n} Paper`)))];
@@ -641,6 +679,7 @@
   let lastShown = '';
   let shownRoom = null;
   function content() {
+    if (isNight() && (view.page === 'seminar' || view.page === 'list')) return nightPage();
     if (problem) return [el('h1', {}, 'Das hat gerade nicht geklappt.'), el('p', {}, `arXiv antwortet nicht (${problem.message}). arXiv bittet um langsame Abfragen, warte kurz.`), btn('Nochmal versuchen', route, true), btn('Zum Eingang', goHome)];
     if (loading) return [el('h1', { className: 'sog-wait' }, view.page === 'seminar' ? 'Das Seminar wird vorbereitet' : 'Einen Moment'), el('p', {}, view.page === 'seminar' ? 'Ich lese die neuen Paper und suche die besten für dich aus.' : 'Ich hole das Paper.')];
     if (view.page === 'seminar') return seminarView();
@@ -741,6 +780,11 @@
 
   // ───────────── Aussehen: gesetzt wie ein gutes Paper, Bedienung wie in allen Apps ─────────────
   const CSS = `
+
+  html[data-sog-sleep] .sog-save{display:none!important}
+  .sog-night-time{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;text-align:left!important}
+  .sog-night-time > span{font-size:17px;text-align:left}
+  .sog-night-time input{flex:none!important;width:auto!important;min-width:0!important;min-height:36px!important;margin:0!important;padding:4px 12px!important;border-radius:10px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 10%,transparent)!important;color:var(--sog-ink)!important;font:inherit;font-size:17px!important;font-variant-numeric:tabular-nums;text-align:center}
   html[data-sog-page]:not([data-sog-page="original"]){background:#f6f3ec!important}
   html[data-sog-page]:not([data-sog-page="original"]) body{display:none!important}
   html{--sog-paper:#f6f3ec;--sog-card:#fffdf8;--sog-ink:#1e1b17;--sog-soft:#6d675c;--sog-line:#e2dccf;--sog-accent:#b31b1b;--sog-link:#9e1a1a;
