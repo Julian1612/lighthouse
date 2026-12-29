@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.6
+// @version      6.7
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -168,7 +168,8 @@
   const isSubs = () => location.pathname.startsWith(SUBS);
   const pageName = () => (isWatch() ? 'watch' : isSubs() ? (showOriginal ? 'other' : 'subs')
     : location.pathname === '/results' ? 'search' : location.pathname === '/' ? 'home'
-      : /^\/feed\/(library|you)\/?$/.test(location.pathname) && !showOriginal ? 'shelf' : 'other');
+      : /^\/feed\/(library|you)\/?$/.test(location.pathname) && !showOriginal ? 'shelf'
+        : /^\/(@[^/]+|channel\/UC[\w-]{22}|c\/[^/]+|user\/[^/]+)(?:\/(?:featured|videos))?\/?$/.test(location.pathname) && !showOriginal ? 'channel' : 'other');
   const watchId = () => (isWatch() ? new URLSearchParams(location.search).get('v') : null);
 
   function guard() {
@@ -416,8 +417,8 @@
   .sog-night-time > span{font-size:17px;text-align:left}
   .sog-night-time input{flex:none!important;width:auto!important;min-width:0!important;min-height:36px!important;margin:0!important;padding:4px 12px!important;border-radius:10px!important;border:0!important;background:color-mix(in srgb,var(--sog-ink) 10%,transparent)!important;color:var(--sog-ink)!important;font:inherit;font-size:17px!important;font-variant-numeric:tabular-nums;text-align:center}
   html [data-sog-hide][data-sog-hide][data-sog-hide]{display:none!important}
-  html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"]) body{visibility:hidden!important}
-  html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"]){overflow:hidden!important}
+  html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"],[data-sog-page="channel"]) body{visibility:hidden!important}
+  html:is([data-sog-page="home"],[data-sog-page="shelf"],[data-sog-page="subs"],[data-sog-page="channel"]){overflow:hidden!important}
 
   /* Papier und Buchschrift auf den YouTube-Seiten selbst */
   html{--yt-spec-base-background:var(--sog-paper)!important;--yt-spec-general-background-a:var(--sog-paper)!important;
@@ -560,6 +561,18 @@
   .sog-reg a span{min-width:0;overflow-wrap:anywhere}
   .sog-reg a small{flex:none;margin:0;font-size:15px;color:var(--sog-soft)}
   .sog-reg + button{margin-top:12px}
+  .sog-chead{margin:0 0 6px;text-align:left}
+  .sog-cbanner{height:clamp(92px,28vw,150px);border-radius:20px;background:var(--sog-card) center/cover no-repeat;overflow:hidden;margin:4px 0 0}
+  .sog-cbanner svg{display:block;width:100%;height:100%}
+  .sog-cwait{background:color-mix(in srgb,var(--sog-ink) 8%,transparent)}
+  .sog-cavatar{display:flex;align-items:center;justify-content:center;box-sizing:content-box;width:88px;height:88px;border-radius:50%;object-fit:cover;margin:-44px 0 0 16px;border:4px solid var(--sog-paper);background:var(--sog-card);color:var(--sog-ink);font-size:38px;font-weight:700;position:relative}
+  .sog-chead h1{margin:12px 0 4px!important;text-align:left;overflow-wrap:anywhere}
+  .sog-chead .sog-cmeta{font-size:15px;line-height:1.4;color:var(--sog-soft);margin:0 0 12px;text-align:left}
+  .sog-chead .sog-cabout{font-size:16px;line-height:1.45;margin:0 0 10px;text-align:left;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  .sog-chead .sog-cabout[data-open="true"]{display:block;-webkit-line-clamp:unset}
+  .sog-chead .sog-cmine{font-size:15px;color:var(--sog-soft);margin:0;text-align:left}
+  .sog-room[data-view="channel"] .sog-c{display:none}
+  .sog-room[data-view="channel"] .sog-card[data-seen="true"]{opacity:.62}
 
   [data-sog-channel]{position:relative!important;padding-right:134px!important;box-sizing:border-box!important}
   .sog-unsub{position:absolute;right:12px;top:50%;transform:translateY(-50%);min-height:44px;width:112px;border:1px solid var(--sog-line)!important;border-radius:3px;
@@ -1589,6 +1602,8 @@
   function renderRoom(force) {
     if (pageName() === 'shelf') { renderShelf(); return; }
     if (room?.dataset.view === 'shelf') { room.remove(); room = null; }
+    if (pageName() === 'channel') { renderChannel(force); return; }
+    if (room?.dataset.view === 'channel') { room.remove(); room = null; }
     if (pageName() === 'subs') { renderProgram(force); return; }
     if (room?.dataset.view === 'program') { room.remove(); room = null; }
     if (pageName() !== 'home') { room?.remove(); room = null; return; }
@@ -2425,6 +2440,129 @@
     room.scrollTop = top;
   }
 
+  // ───────────── Kanalseite: ein ruhiges Porträt statt YouTubes Schaufenster ─────────────
+  // Banner und Profilbild ja, Vorschaubilder nein. Die Videos kommen als Karten wie überall in der App.
+  const CHANNEL_RE = /^\/(@[^/]+|channel\/UC[\w-]{22}|c\/[^/]+|user\/[^/]+)(?:\/(?:featured|videos))?\/?$/;
+  const chBase = () => '/' + (CHANNEL_RE.exec(location.pathname)?.[1] || '');
+  const chMemo = new Map();
+  function dataOfHtml(html) {
+    for (const part of html.split(/<script[^>]*>/).slice(1)) {
+      const t = part.split('</script>')[0];
+      if (t.indexOf('ytInitialData') < 0) continue;
+      const m = /ytInitialData\s*(?:"\])?\s*=\s*(?:'((?:[^'\\]|\\.)*)'|(\{[^]*\}))\s*(?:;|$)/.exec(t);
+      if (!m) continue;
+      try { return JSON.parse(m[2] || m[1].replace(/\\(?:x([0-9a-f]{2})|u([0-9a-f]{4})|([^]))/gi, (_, h, u, c) => (h || u ? String.fromCharCode(parseInt(h || u, 16)) : { n: '\n', r: '\r', t: '\t' }[c] || c))); } catch { /* weiter */ }
+    }
+    return null;
+  }
+  const unhtml = (t) => (t || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const metaOf = (html, prop) => unhtml(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`).exec(html)?.[1] || '');
+  // Das größte Bild aus einer Liste von Größen
+  const biggest = (list) => (Array.isArray(list) ? [...list].sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || '' : '');
+  function findIn(o, test, depth = 0) {
+    if (!o || typeof o !== 'object' || depth > 40) return null;
+    if (test(o)) return o;
+    for (const v of Object.values(o)) { const r = findIn(v, test, depth + 1); if (r) return r; }
+    return null;
+  }
+  async function loadChannel(base) {
+    const memo = { state: 'load', info: null, vids: [], next: '' };
+    chMemo.set(base, memo);
+    try {
+      const html = await (await fetch(base + '/videos', { credentials: 'include' })).text();
+      const data = dataOfHtml(html);
+      const name = calm(metaOf(html, 'og:title').replace(/\s*-\s*YouTube\s*$/, '')).trim();
+      const bannerBox = findIn(data, (x) => x.imageBannerViewModel || x.mobileBanner || x.banner?.thumbnails);
+      const banner = biggest(bannerBox?.imageBannerViewModel?.image?.sources || bannerBox?.mobileBanner?.thumbnails || bannerBox?.banner?.thumbnails);
+      const text = html.replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\u0026/g, '&');
+      memo.info = {
+        name, handle: /^\/@/.test(base) ? decode(base.slice(1)) : (/"canonicalBaseUrl":"\/(@[^"]+)"/.exec(text)?.[1] || ''),
+        avatar: metaOf(html, 'og:image').replace(/=s\d+[^"]*$/, '=s240-c-k-c0x00ffffff-no-rj'),
+        banner: banner ? banner.replace(/^\/\//, 'https://') : '',
+        // Impressum, Mailadressen und Links gehören nicht ins Porträt
+        about: calm(metaOf(html, 'og:description')).split(/\s(?=Impressum|Kontakt|Business|Geschäftlich|Anfragen|E-?Mail|Instagram|Mail:|https?:|www\.)/i)[0].trim(),
+        subs: /(\d[\d.,]*\s*(?:Mio\.|Tsd\.)?\s*Abonnenten)/.exec(text)?.[1] || '',
+        count: [...text.matchAll(/(?<![\d.,])(\d[\d.]*)\s*Videos\b/g)].map((x) => x[1]).sort((x, y) => Number(y.replace(/\./g, '')) - Number(x.replace(/\./g, '')))[0]?.replace(/^(.*)$/, '$1 Videos') || '',
+      };
+      const { vids, next } = mine(data);
+      memo.vids = vids.map(({ path, ...v }) => ({ ...v, title: calm(v.title).trim(), channel: v.channel || name }));
+      memo.next = next;
+      memo.state = data ? 'ok' : 'error';
+    } catch { memo.state = 'error'; }
+    renderChannel(true);
+  }
+  async function moreChannel(memo) {
+    if (!memo.next || memo.busy) return;
+    memo.busy = true;
+    renderChannel(true);
+    try {
+      const { vids, next } = mine(await innertube('browse', { continuation: memo.next }, 8000));
+      const have = new Set(memo.vids.map((v) => v.id));
+      memo.vids.push(...vids.filter((v) => !have.has(v.id)).map(({ path, ...v }) => ({ ...v, title: calm(v.title).trim(), channel: v.channel || memo.info?.name || '' })));
+      memo.next = next;
+    } catch { memo.next = ''; }
+    memo.busy = false;
+    renderChannel(true);
+  }
+  // Wie viel Zeit du hier in den letzten vier Wochen verbracht hast, aus der eigenen Statistik
+  function chTime(name) {
+    const c = load('stats', { ch: {} }).ch[norm(name)];
+    if (!c) return 0;
+    const from = weekKey(3);
+    return Object.entries(c.weeks || {}).filter(([w]) => w >= from).reduce((a, [, s]) => a + s, 0);
+  }
+  let chShown = 12;
+  let chWas = '';
+  function renderChannel(force) {
+    if (pageName() !== 'channel') { if (room?.dataset.view === 'channel') { room.remove(); room = null; } return; }
+    if (isNight() && !stamm().on) { nightRoom('channel'); return; }
+    const base = chBase();
+    if (chWas !== base) { chWas = base; chShown = 12; }
+    const memo = chMemo.get(base);
+    if (!memo) { loadChannel(base); }
+    const m = chMemo.get(base);
+    const seen = new Set(load('seen', []));
+    const vids = m.vids.filter((v) => !v.live && verdict(v).s !== 'ai');
+    const state = JSON.stringify([base, m.state, vids.length, chShown, m.busy, !!m.next, vids.slice(0, chShown).map((v) => [onList(v.id), seen.has(v.id)])]);
+    if (!force && room?.isConnected && room.dataset.state === state) return;
+    const i = m.info;
+    const kids = [];
+    if (m.state === 'load') kids.push(el('div', { className: 'sog-chead' }, el('div', { className: 'sog-cbanner sog-cwait' }), el('h1', {}, 'Kanal'), el('p', {}, 'Wird geladen.')));
+    else if (m.state === 'error' || !i) kids.push(el('h1', {}, 'Kanal'), el('p', {}, 'Der Kanal ließ sich gerade nicht laden.'), btn('Nochmal versuchen', () => { chMemo.delete(base); renderChannel(true); }, true));
+    else {
+      const avatar = i.avatar ? el('img', { className: 'sog-cavatar', alt: '', src: i.avatar }) : el('span', { className: 'sog-cavatar' });
+      if (i.avatar) avatar.addEventListener('error', () => avatar.replaceWith(el('span', { className: 'sog-cavatar' }, (i.name || '?').slice(0, 1))));
+      const banner = el('div', { className: 'sog-cbanner' });
+      if (i.banner) banner.style.backgroundImage = `url("${i.banner}")`;
+      else banner.append(art(i.name || base, 800, 260));
+      const about = el('p', { className: 'sog-cabout', 'data-open': 'false' }, i.about);
+      about.addEventListener('click', () => about.setAttribute('data-open', String(about.dataset.open !== 'true')));
+      const time = chTime(i.name);
+      kids.push(el('div', { className: 'sog-chead' }, banner, avatar,
+        el('h1', {}, i.name || 'Kanal'),
+        el('p', { className: 'sog-cmeta' }, [i.handle, i.subs, i.count].filter(Boolean).join(' · ')),
+        ...(i.about ? [about] : []),
+        ...(time >= 60 ? [el('p', { className: 'sog-cmine' }, `Deine Zeit hier in den letzten vier Wochen: ${mins(time)}`)] : [])));
+      kids.push(el('h3', {}, 'Neueste Videos'));
+      if (!vids.length) kids.push(el('p', {}, 'Hier gibt es gerade keine Videos zu sehen.'));
+      for (const v of vids.slice(0, chShown)) {
+        const card = makeCard(v);
+        if (seen.has(v.id)) card.setAttribute('data-seen', 'true');
+        kids.push(card);
+      }
+      if (vids.length > chShown || m.next) kids.push(btn(m.busy ? 'Lädt …' : 'Mehr Videos', () => { if (vids.length > chShown) { chShown += 12; renderChannel(true); } else moreChannel(m); }));
+      const row = (href, title, info) => el('a', { href }, el('span', {}, title), ...(info ? [el('small', {}, info)] : []));
+      kids.push(el('h3', {}, 'Mehr vom Kanal'), el('div', { className: 'sog-reg' }, row(base + '/playlists', 'Playlists'), row(base + '/search', 'Im Kanal suchen')),
+        btn('YouTubes eigene Seite zeigen', () => { showOriginal = true; sweep(); }));
+    }
+    const next = el('main', { className: 'sog-ui sog-room', 'data-view': 'channel', 'data-state': state }, el('div', { className: 'sog-box' }, ...kids));
+    const top = room?.isConnected && room.dataset.view === 'channel' ? room.scrollTop : 0;
+    room?.remove();
+    room = enter(next, 'channel ' + base);
+    document.documentElement.append(room);
+    room.scrollTop = top;
+  }
+
   // ───────────── Mein Regal: Verlauf und Playlists als eigene Seite ─────────────
   let shelfSince = 0;
   function renderShelf() {
@@ -2507,7 +2645,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '6.6';
+  const VERSION = '6.7';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2952,7 +3090,7 @@
     if (document.documentElement.dataset.sogPage !== page) document.documentElement.dataset.sogPage = page;
     mountUi();
     renderRoom();
-    if (page === 'home' || page === 'shelf') return;
+    if (page === 'home' || page === 'shelf' || page === 'channel') return;
     if (isWatch()) { sweepComments(); guardWatch(); } else sweepItems();
     sweepChannels();
     if (!isWatch()) repaint();
@@ -3166,6 +3304,7 @@
     if (sessionStorage.getItem(KEY + 'paired') && document.body) { sessionStorage.removeItem(KEY + 'paired'); openLayer(el('h2', {}, 'Mit dem Kompass verbunden'), el('p', {}, 'Ab jetzt lernt YouTube still mit und bekommt dein Profil zurück. Unter dem Zahnrad bei „Mein Geschmack“ kannst du die Verbindung jederzeit trennen.'), btn('Fertig', closeLayer, true)); sendKompass(true); }
     updateBar();
     if (pageName() === 'shelf') renderShelf();
+    if (pageName() === 'channel') renderChannel();
     if (pageName() === 'subs' && !isCurrent(program())) sweepSoon();
     if (stamm().on) return; // im Stammsender keine Atempausen, dafür das Zeitkonto
     const run = load('run', { watch: 0, browse: 0 });
