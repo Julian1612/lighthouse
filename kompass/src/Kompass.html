@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14120f" media="(prefers-color-scheme: dark)">
+<style>
+  :root{--paper:#f6f3ec;--ink:#1e1b17;--soft:#6d675c;--line:#d9d2c3;--card:#fffdf8;--accent:#b0532c;--good:#3f6b52;--bad:#9a3b2f;
+    --big:'Avenir Next Condensed','Avenir Next','Helvetica Neue',Arial,sans-serif;--sans:'Avenir Next','Helvetica Neue',Arial,sans-serif;--serif:Georgia,'Iowan Old Style','Times New Roman',serif}
+  @media (prefers-color-scheme:dark){:root{--paper:#14120f;--ink:#ece6da;--soft:#a69e8e;--line:#3a352d;--card:#1d1a16;--accent:#e07a4f;--good:#7fb08f;--bad:#e2564d}}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);-webkit-text-size-adjust:100%}
+  main{max-width:760px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 20px calc(48px + env(safe-area-inset-bottom))}
+  .kicker{font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin:0}
+  h1{font-family:var(--big);font-weight:800;font-size:clamp(54px,17vw,84px);line-height:.86;letter-spacing:-.035em;margin:6px 0 14px}
+  .say{font-size:19px;line-height:1.45;margin:0 0 6px}
+  .meta{font-family:var(--sans);font-size:14px;color:var(--soft);margin:0 0 26px}
+  h2{font-family:var(--sans);font-size:17px;font-weight:600;margin:34px 0 12px;padding:8px 12px;background:var(--ink);color:var(--paper)}
+  p{font-size:17px;line-height:1.5}
+  .map{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+  .map svg{display:block;width:100%;height:auto}
+  .map text{font-family:var(--sans);fill:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font-family:var(--sans);font-size:15px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+  .chip b{font-weight:600}
+  .chip small{color:var(--soft);margin-left:6px}
+  .chip.good{border-color:color-mix(in srgb,var(--good) 45%,var(--line))}
+  .chip.bad{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+  .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:11px 2px;border-bottom:1px solid var(--line);font-family:var(--sans);font-size:16px}
+  .row small{color:var(--soft);font-size:13px;white-space:nowrap}
+  .bars svg{display:block;width:100%;height:auto}
+  .bars text{font-family:var(--sans);fill:var(--soft);font-size:11px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-family:var(--sans);font-size:13px;color:var(--soft);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+  .apps{display:grid;gap:10px}
+  .app{display:flex;justify-content:space-between;align-items:center;gap:12px;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;font-family:var(--sans);font-size:17px;font-weight:600;min-height:56px}
+  .app small{font-weight:400;color:var(--soft);font-size:14px}
+  .app.go{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .app.go small{color:color-mix(in srgb,var(--paper) 75%,transparent)}
+  .app[aria-disabled="true"]{opacity:.55}
+  .foot{font-family:var(--sans);font-size:14px;color:var(--soft);margin-top:30px}
+  .foot a{color:var(--soft)}
+  .empty{padding:34px 22px;text-align:center;font-size:17px;line-height:1.5;color:var(--soft)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+var DATA = <?!= data ?>;
+var COLORS = ['#b0532c', '#3f6b52', '#2a6496', '#7d4a7b', '#8a6a2b', '#45494e', '#a0465f', '#2f7a78', '#6b5aa8', '#7a5a3a'];
+var APPS = { youtube: 'YouTube', reddit: 'Reddit', wikipedia: 'Wikipedia', hackernews: 'Hacker News', arxiv: 'arXiv' };
+var APP_COLOR = { youtube: '#b0532c', reddit: '#2a6496', wikipedia: '#45494e', hackernews: '#8a6a2b', arxiv: '#7d4a7b' };
+var NS = 'http://www.w3.org/2000/svg';
+
+function el(tag, attrs) {
+  var n = document.createElement(tag);
+  for (var k in (attrs || {})) { if (k === 'text') n.textContent = attrs[k]; else n.setAttribute(k, attrs[k]); }
+  for (var i = 2; i < arguments.length; i++) { var c = arguments[i]; if (c == null) continue; n.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return n;
+}
+function sv(tag, attrs) {
+  var n = document.createElementNS(NS, tag);
+  for (var k in (attrs || {})) { if (k === 'text') n.textContent = attrs[k]; else n.setAttribute(k, attrs[k]); }
+  return n;
+}
+
+var p = DATA.profile;
+var root = document.getElementById('app');
+var good = p.topics.filter(function (t) { return t.score > 0.05; });
+var bad = p.topics.filter(function (t) { return t.score < -0.15; });
+var appNames = Object.keys(p.apps || {});
+var stand = new Date(p.at).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+root.append(
+  el('p', { class: 'kicker' }, 'Lighthouse'),
+  el('h1', {}, 'Kompass'),
+  el('p', { class: 'say' }, good.length ? 'Wohin deine Neugier zeigt. Je größer ein Feld, desto mehr bekommst du davon.' : 'Hier entsteht die Karte deiner Interessen.'),
+  el('p', { class: 'meta' }, p.items + (p.items === 1 ? ' Beitrag' : ' Beiträge') + (appNames.length ? ' aus ' + appNames.map(function (a) { return APPS[a] || a; }).join(', ') : '') + ', Stand ' + stand)
+);
+
+// ── Die Karte: du in der Mitte, Themen drumherum, Stichworte außen ──
+function mindmap() {
+  var narrow = window.innerWidth < 600;
+  var W = narrow ? 400 : 760, H = narrow ? 560 : 640, cx = W / 2, cy = H / 2, F = narrow ? 0.85 : 1;
+  var s = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Karte deiner Interessen' });
+  var hubs = good.slice(0, 8);
+  var words = p.words.filter(function (w) { return w.score > 0.08; });
+  var loose = words.filter(function (w) { return !w.topic || !hubs.some(function (h) { return h.name === w.topic; }); }).slice(0, 6);
+  if (loose.length >= 2) hubs = hubs.concat([{ name: 'Weiteres', score: 0.2, n: loose.length, loose: true }]);
+  var links = sv('g', { opacity: '.9' });
+  var nodes = sv('g', {});
+  s.append(links, nodes);
+  var maxHub = Math.max.apply(null, hubs.map(function (h) { return h.score * Math.sqrt(h.n); }).concat([0.01]));
+  var pos = {};
+  var R = narrow ? 150 : Math.min(W, H) * 0.29;
+  hubs.forEach(function (h, i) {
+    var ang = -Math.PI / 2 + (i / hubs.length) * Math.PI * 2;
+    var hx = cx + Math.cos(ang) * R * (narrow ? 0.78 : (W / H) * 0.92), hy = cy + Math.sin(ang) * R;
+    var col = h.loose ? 'var(--soft)' : COLORS[i % COLORS.length];
+    var fit = h.name.length * 3.9 * F + 8;
+    var r = Math.max(fit, (18 + 24 * Math.sqrt(Math.max(0, h.score * Math.sqrt(h.n)) / maxHub)) * F);
+    links.append(sv('path', { d: 'M' + cx + ' ' + cy + ' Q ' + (cx + hx) / 2 + ' ' + ((cy + hy) / 2 - 18) + ' ' + hx + ' ' + hy, stroke: col, 'stroke-width': String(1.5 + r / 10), fill: 'none', 'stroke-linecap': 'round', opacity: '.55' }));
+    var mine = h.loose ? loose : words.filter(function (w) { return w.topic === h.name; }).slice(0, 5);
+    mine.forEach(function (w, j) {
+      var spread = Math.min(1.1, 0.34 * mine.length);
+      var a2 = ang + (mine.length === 1 ? 0 : (j / (mine.length - 1) - 0.5) * spread);
+      var d = r + (narrow ? 30 : 44) + (j % 2) * (narrow ? 16 : 22);
+      var wx = hx + Math.cos(a2) * d * (narrow ? 1 : 1.25), wy = hy + Math.sin(a2) * d;
+      wx = Math.max(38, Math.min(W - 38, wx)); wy = Math.max(18, Math.min(H - 14, wy));
+      var size = (narrow ? 11 : 12) + 4 * Math.min(1, w.score * Math.sqrt(w.n) / 1.5);
+      var tw = w.name.length * size * 0.56;
+      var anchor = wx > hx + 6 ? 'start' : wx < hx - 6 ? 'end' : 'middle';
+      var left = anchor === 'start' ? wx : anchor === 'end' ? wx - tw : wx - tw / 2;
+      if (left < 6) wx += 6 - left;
+      if (left + tw > W - 6) wx -= left + tw - (W - 6);
+      pos[w.k] = [wx, wy];
+      links.append(sv('line', { x1: hx, y1: hy, x2: wx, y2: wy, stroke: col, 'stroke-width': '1.2', opacity: '.45' }));
+      var t = sv('text', { x: wx, y: wy + 4, 'text-anchor': anchor, 'font-size': size.toFixed(1), 'font-weight': '500', text: w.name });
+      var bg = sv('text', { x: wx, y: wy + 4, 'text-anchor': anchor, 'font-size': size.toFixed(1), 'font-weight': '500', stroke: 'var(--card)', 'stroke-width': '5', 'stroke-linejoin': 'round', text: w.name });
+      nodes.append(bg, t);
+    });
+    nodes.append(sv('circle', { cx: hx, cy: hy, r: r.toFixed(1), fill: col, opacity: h.loose ? '.35' : '.92' }));
+    var label = sv('text', { x: hx, y: hy + 5, 'text-anchor': 'middle', 'font-size': (13 * F).toFixed(1), 'font-weight': '700', fill: '#fff', text: h.name });
+    label.style.fill = '#fff';
+    nodes.append(label);
+  });
+  // Querverbindungen zwischen Stichworten, die oft zusammen vorkommen
+  (p.links || []).slice(0, 30).forEach(function (l) {
+    var a = pos[l.a], b = pos[l.b];
+    if (!a || !b) return;
+    links.append(sv('path', { d: 'M' + a[0] + ' ' + a[1] + ' Q ' + cx + ' ' + cy + ' ' + b[0] + ' ' + b[1], stroke: 'var(--soft)', 'stroke-width': '0.8', fill: 'none', 'stroke-dasharray': '3 4', opacity: '.35' }));
+  });
+  nodes.append(sv('circle', { cx: cx, cy: cy, r: '30', fill: 'var(--ink)' }));
+  var me = sv('text', { x: cx, y: cy + 6, 'text-anchor': 'middle', 'font-size': '17', 'font-weight': '700', text: 'Du' });
+  me.style.fill = 'var(--paper)';
+  nodes.append(me);
+  return s;
+}
+
+root.append(el('h2', {}, 'Deine Karte'));
+if (good.length) root.append(el('div', { class: 'map' }, mindmap()));
+else root.append(el('div', { class: 'map' }, el('div', { class: 'empty' }, 'Noch leer. Verbinde unten YouTube. Mit jedem Video, das du schaust, merkst oder bewertest, wächst die Karte.')));
+
+function chips(list, cls) {
+  return el.apply(null, ['div', { class: 'chips' }].concat(list.map(function (w) { return el('span', { class: 'chip ' + cls }, el('b', {}, w.name), el('small', {}, w.n === 1 ? '1×' : w.n + '×')); })));
+}
+var more = p.words.filter(function (w) { return w.score > 0.15; }).slice(0, 24);
+var less = p.words.filter(function (w) { return w.score < -0.15; }).slice(0, 16);
+if (more.length) root.append(el('h2', {}, 'Davon mehr'), chips(more, 'good'));
+if (less.length || bad.length) root.append(el('h2', {}, 'Davon weniger'), chips(bad.map(function (t) { return { name: t.name, n: t.n }; }).concat(less), 'bad'));
+
+// ── Quellen, denen du vertraust ──
+var src = p.sources.filter(function (x) { return x.score > 0.1; }).slice(0, 12);
+if (src.length) {
+  root.append(el('h2', {}, 'Lieblingsquellen'));
+  src.forEach(function (x) { root.append(el('div', { class: 'row' }, el('span', {}, x.name), el('small', {}, (APPS[x.app] || x.app) + ', ' + (x.n === 1 ? '1 Beitrag' : x.n + ' Beiträge')))); });
+}
+
+// ── Zeit pro Woche ──
+function bars() {
+  var weeks = p.weeks || [];
+  var W = window.innerWidth < 600 ? 400 : 760, H = 220, pad = 20, bw = (W - pad * 2) / Math.max(weeks.length, 1);
+  var max = Math.max.apply(null, weeks.map(function (w) { var s = 0; for (var k in w.apps) s += w.apps[k]; return s; }).concat([1]));
+  var s = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Minuten pro Woche' });
+  weeks.forEach(function (w, i) {
+    var y = H - 26;
+    Object.keys(w.apps).forEach(function (a) {
+      var h = (w.apps[a] / max) * (H - 60);
+      s.append(sv('rect', { x: (pad + i * bw + bw * 0.18).toFixed(1), y: (y - h).toFixed(1), width: (bw * 0.64).toFixed(1), height: Math.max(0, h - 1).toFixed(1), rx: '4', fill: APP_COLOR[a] || 'var(--soft)' }));
+      y -= h;
+    });
+    var tot = 0; for (var k in w.apps) tot += w.apps[k];
+    s.append(sv('text', { x: (pad + i * bw + bw / 2).toFixed(1), y: (y - 6).toFixed(1), 'text-anchor': 'middle', text: Math.round(tot) + '' }));
+    var d = new Date(w.week);
+    s.append(sv('text', { x: (pad + i * bw + bw / 2).toFixed(1), y: String(H - 8), 'text-anchor': 'middle', text: d.getDate() + '.' + (d.getMonth() + 1) + '.' }));
+  });
+  return s;
+}
+if ((p.weeks || []).length) {
+  root.append(el('h2', {}, 'Minuten pro Woche'), el('div', { class: 'bars' }, bars()));
+  root.append(el.apply(null, ['div', { class: 'legend' }].concat(appNames.map(function (a) { var i = el('i', {}); i.style.background = APP_COLOR[a] || 'var(--soft)'; return el('span', {}, i, APPS[a] || a); }))));
+}
+
+// ── Apps verbinden: ein Tipp, dann kennt die App den Weg hierher ──
+root.append(el('h2', {}, 'Apps verbinden'), el('p', {}, 'Tipp auf dem iPhone auf eine App. Sie öffnet sich und merkt sich den Kompass. Danach lernt sie still mit und bekommt dein Profil zurück.'));
+var pair = btoa(JSON.stringify({ u: DATA.url, k: DATA.k })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+var READY = { youtube: 'https://m.youtube.com/#lighthouse=' };
+var box = el('div', { class: 'apps' });
+Object.keys(APPS).forEach(function (a) {
+  var on = !!READY[a];
+  var link = el('a', { class: 'app' + (on ? ' go' : ''), href: on ? READY[a] + pair : '#', 'aria-disabled': String(!on) }, APPS[a], el('small', {}, on ? (p.apps[a] ? 'verbunden, neu verbinden' : 'verbinden') : 'kommt bald'));
+  if (!on) link.addEventListener('click', function (e) { e.preventDefault(); });
+  box.append(link);
+});
+root.append(box);
+root.append(el('p', { class: 'foot' }, 'Alles liegt in deiner Tabelle ', el('a', { href: DATA.sheet }, 'Lighthouse Kompass'), '. Den Link hier nicht teilen, er enthält deinen Schlüssel.'));
+</script>
+</body>
+</html>

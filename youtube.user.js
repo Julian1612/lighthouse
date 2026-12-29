@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.5
+// @version      6.6
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -16,6 +16,8 @@
 // @grant        GM_xmlhttpRequest
 // @connect      raw.githubusercontent.com
 // @connect      www.youtube.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -86,7 +88,7 @@
   const SUBS = '/feed/subscriptions';
   const KEY = 'ohneSog.';
   // Was du behalten willst, liegt fest in Tampermonkey (alte Browser-Daten werden beim ersten Speichern übernommen). Nur kurzlebige Zähler und Zwischenspeicher bleiben im Browser.
-  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm', 'look', 'night']);
+  const DURABLE = new Set(['cfg', 'days', 'seen', 'reviewed', 'list', 'channels', 'offline', 'blocked', 'stats', 'subs', 'program', 'printed', 'check', 'films', 'liking', 'stamm', 'look', 'night', 'kompass', 'kq', 'kprof', 'kstate']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   // ───────────── Ruhezeit: die App fährt herunter, nur die Suche bleibt ─────────────
@@ -1408,7 +1410,7 @@
   function toggleList(v) {
     if (!v.id) return;
     if (onList(v.id)) { drop(v.id); return; }
-    const add = () => { save('list', [...list(), { id: v.id, title: v.title, channel: v.channel, dur: v.dur, age: '', at: v.at || Date.now() }]); refresh(); };
+    const add = () => { save('list', [...list(), { id: v.id, title: v.title, channel: v.channel, dur: v.dur, age: '', at: v.at || Date.now() }]); note('merken', v); refresh(); };
     if (list().length < LIST_MAX) { add(); return; }
     const was = stopVideo();
     const close = () => { closeLayer(); if (was) resume(); };
@@ -1826,8 +1828,96 @@
       btn('Fertig', stop, true));
   }
 
+  // ───────────── Kompass: still mitlernen und das Profil mit den anderen Apps teilen ─────────────
+  // Verbunden wird über einen Link aus dem Kompass (…#lighthouse=…). Ohne Verbindung wird nichts gesammelt und nichts verschickt.
+  // Geschickt wird nur: Video-ID, Titel, Kanal, wie lange geschaut, Daumen und Merkliste.
+  const kompass = () => load('kompass', null);
+  (function pairFromLink() {
+    const m = /[#&]lighthouse=([\w-]+)/.exec(location.hash || '');
+    if (!m) return;
+    try {
+      const x = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (x && /^https:\/\/script\.google\.com\//.test(x.u) && x.k) { save('kompass', { u: x.u, k: x.k }); save('kprof', null); sessionStorage.setItem(KEY + 'paired', '1'); }
+    } catch { /* kaputter Link */ }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* egal */ }
+  })();
+  const kq = () => load('kq', []);
+  function note(a, v, extra) {
+    if (!kompass() || !v || !v.id) return;
+    save('kq', [...kq(), { t: Date.now(), a, id: v.id, ti: v.title || '', q: v.channel || '', ...(extra || {}) }].slice(-400));
+  }
+  let sending = false;
+  let kmodel = null;
+  function sendKompass(force) {
+    const c = kompass();
+    if (!c || sending || typeof GM_xmlhttpRequest !== 'function') return;
+    const q = kq();
+    const prof = load('kprof', null);
+    if (!q.length && !force && prof && Date.now() - prof.got < 6 * 3600e3) return;
+    sending = true;
+    const batch = q.slice(0, 200);
+    const done = (err) => { sending = false; save('kstate', { at: Date.now(), err }); };
+    GM_xmlhttpRequest({
+      method: 'POST', url: c.u, timeout: 25000,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      data: JSON.stringify({ k: c.k, app: 'youtube', ev: batch }),
+      onload: (r) => {
+        let x = null;
+        try { x = JSON.parse(r.responseText); } catch { /* keine Antwort in JSON */ }
+        if (!x || !x.ok) { done(x?.error || (r.status === 200 ? 'freigabe' : String(r.status))); return; }
+        const sent = new Set(batch.map((e) => `${e.t}${e.a}${e.id}`));
+        save('kq', kq().filter((e) => !sent.has(`${e.t}${e.a}${e.id}`)));
+        if (x.profile) { save('kprof', { ...x.profile, got: Date.now() }); kmodel = null; }
+        done('');
+      },
+      onerror: () => done('netz'),
+      ontimeout: () => done('zeit'),
+    });
+  }
+  // Was gerade läuft, wird mitgezählt und beim Wechsel als ein Ereignis verschickt
+  let watching = null;
+  function watchStep(sec) {
+    const id = watchId();
+    if (watching && watching.id !== id) flushWatch();
+    if (!id || !kompass()) return;
+    if (!watching) { const v = currentVideo(); watching = { id, title: v.title, channel: v.channel, sec: 0, done: false }; }
+    watching.sec += sec;
+    const d = mainVideo()?.duration;
+    if (isFinite(d) && d > 0) watching.dur = d;
+    if (!watching.title || !watching.channel) { const v = currentVideo(); watching.title = watching.title || v.title; watching.channel = watching.channel || v.channel; }
+  }
+  function flushWatch() {
+    const w = watching;
+    watching = null;
+    if (!w || w.sec < 5) return;
+    note('schauen', w, { v: w.done ? 1 : w.dur ? Math.min(1, Math.round((w.sec / w.dur) * 100) / 100) : 0, s: Math.round(w.sec) });
+  }
+  window.addEventListener('pagehide', () => { flushWatch(); sendKompass(false); }, true);
+  // Das geteilte Profil: Wörter und Kanäle, die dir in allen Apps gefallen haben
+  function shared(v) {
+    if (kmodel === null) kmodel = load('kprof', null) || false;
+    const p = kmodel;
+    if (!p || !p.words) return 0;
+    const ws = wordsOf(v.title).map((t) => p.words[t.toLowerCase()] || 0).filter(Boolean).sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3);
+    const w = ws.length ? ws.reduce((a, b) => a + b, 0) / Math.sqrt(ws.length) : 0;
+    const s = (p.sources || {})[`youtube:${(v.channel || '').toLowerCase()}`] || 0;
+    return Math.max(-1, Math.min(1, 0.6 * w + 0.5 * s));
+  }
+  function kompassSection() {
+    const c = kompass();
+    if (!c) return [el('h3', {}, 'Kompass'), el('p', {}, 'Noch nicht verbunden. Öffne den Kompass und tipp dort auf „YouTube verbinden“. Dann lernt die App still mit und teilt dein Profil mit den anderen Apps.')];
+    const st = load('kstate', null);
+    const p = load('kprof', null);
+    const line = !st ? 'Verbunden, noch nichts geschickt' : st.err === 'freigabe' ? 'Verbunden, aber der Kompass ist noch nicht freigegeben. Öffne ihn einmal und erlaube den Zugriff.' : st.err ? `Verbunden, zuletzt nicht erreichbar (${st.err})` : `Verbunden, zuletzt ${hhmm(st.at)} Uhr`;
+    return [el('h3', {}, 'Kompass'),
+      el('div', { className: 'sog-row' }, el('span', {}, line, el('small', {}, `${kq().length} warten aufs Senden${p ? `, Profil mit ${Object.keys(p.words || {}).length} Stichworten` : ''}`))),
+      el('a', { className: 'sog-alt', href: `${c.u}?k=${encodeURIComponent(c.k)}`, target: '_blank', rel: 'noopener' }, 'Kompass öffnen', el('small', {}, 'Deine Karte der Interessen')),
+      btn(['Trennen', el('small', {}, 'Nichts mehr senden, Profil hier vergessen')], () => { save('kompass', null); save('kq', []); save('kprof', null); kmodel = null; tasteView(); })];
+  }
+
   // ───────────── Mein Geschmack: ein eigener kleiner Algorithmus ─────────────
-  // Er kennt nur deine Daumen. Klicks, Lesezeit und das, was andere mögen, zählen nicht.
+  // Daumen zählen am meisten. Mit dem Kompass verbunden kommen still dazu: was du schaust, wie lange, was du merkst.
+  // Was andere mögen, zählt nie.
   // Alles liegt auf deinem Gerät, du kannst jede Bewertung ansehen und löschen.
   const STOP = new Set(('aber alle allem allen alles also andere anderen beim bist dabei damit dann darf dass dein deine deinen dem denn deren dich dies diese diesem diesen dieser dieses doch dort durch eine einem einen einer eines erst etwas euch euer für ganz gegen geht gibt habe haben hast hatte hier hinter ihre ihren immer jede jeden jeder jetzt kann kein keine keinen könnte machen macht mehr mein meine meinen meiner mich nach neue neuen neuer nicht nichts noch nur oder ohne über schon sehr seid sein seine seinen seit selbst sich sind solche soll sollte sondern teil unser unsere unter viel viele wann warum wegen weil welche wenn werden wieder will wird wirklich wurde zwei zwischen jahr jahre tage heute video folge '
     + 'about after again against been before being best could does doing done down each ever every from getting going good have here into itself just know like made make many more most much need never only other over people really same should some someone something still such than that their them then there these they thing things think this those through today under until very want week well were what when where which while will with without would year years your youre anyone first after finally guys help question').split(' '));
@@ -1852,7 +1942,7 @@
   function like(v) {
     const m = learn();
     const words = wordsOf(v.title).map((t) => lean(m.word.get(t.toLowerCase()), 2)).filter(Boolean).sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3);
-    return Math.max(-1, Math.min(1, 0.65 * lean(m.ch.get(norm(v.channel)), 1.2) + 0.6 * (words.length ? words.reduce((a, b) => a + b, 0) / Math.sqrt(words.length) : 0)));
+    return Math.max(-1, Math.min(1, 0.65 * lean(m.ch.get(norm(v.channel)), 1.2) + 0.6 * (words.length ? words.reduce((a, b) => a + b, 0) / Math.sqrt(words.length) : 0) + 0.8 * shared(v)));
   }
   const isNew = (v) => !learn().ch.has(norm(v.channel));
   // Ein Thema wird erst genannt, wenn es mindestens zweimal gut ankam
@@ -1864,6 +1954,7 @@
   function rate(v, r) {
     const rest = verdicts().filter((x) => x.id !== v.id);
     save('liking', (r ? [...rest, { id: v.id, t: v.title, c: v.channel, r, at: Date.now() }] : rest).slice(-600));
+    if (v.title) note('daumen', v, { v: r });
     model = null;
   }
   const THUMB = { 1: 'M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.280a2 2 0 0 0 2-1.700l1.380-9a2 2 0 0 0-2-2.300zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3', '-1': 'M10 15v4a3 3 0 0 0 3 3l4-9V2H5.720a2 2 0 0 0-2 1.700l-1.380 9a2 2 0 0 0 2 2.300zm7-13h2.670A2.310 2.310 0 0 1 22 4v7a2.310 2.310 0 0 1-2.330 2H17' };
@@ -1939,10 +2030,11 @@
     const all = verdicts().slice().reverse();
     const log = all.slice(0, 30).map((x) => { const row = el('div', { className: 'sog-row' }, el('span', {}, x.t, el('small', {}, `${x.c}, ${x.r > 0 ? 'interessant' : 'nicht so'}`))); row.append(el('button', { type: 'button', 'aria-label': `Bewertung löschen: ${x.t}`, onclick: () => { rate({ id: x.id }, 0); row.remove(); } }, 'Löschen')); return row; });
     openLayer(el('h2', {}, 'Mein Geschmack'),
-      el('p', {}, all.length ? 'Nur deine Daumen zählen, keine Klicks und keine Zeit. Ein Teil bleibt immer für Neues frei, damit es nicht eintönig wird.' : 'Noch leer. Tipp bei einem Beitrag auf einen Daumen, dann lernt deine Auswahl mit.'),
+      el('p', {}, kompass() ? 'Deine Daumen zählen am meisten. Dazu lernt die App still mit, was du schaust und merkst, und nutzt dein Profil aus dem Kompass. Ein Teil bleibt immer für Neues frei.' : all.length ? 'Nur deine Daumen zählen, keine Klicks und keine Zeit. Ein Teil bleibt immer für Neues frei, damit es nicht eintönig wird.' : 'Noch leer. Tipp bei einem Beitrag auf einen Daumen, dann lernt deine Auswahl mit.'),
       ...part('Davon mehr', 1), ...part('Davon weniger', -1),
       ...(log.length ? [el('h3', {}, 'Deine letzten Bewertungen'), ...log] : []), el('h3', {}, ''),
       ...(all.length ? [btn('Alles vergessen', () => { save('liking', []); model = null; tasteView(); })] : []),
+      ...kompassSection(),
       btn('Fertig', () => { closeLayer(); refreshView(); }, true));
   }
 
@@ -2415,7 +2507,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '6.5';
+  const VERSION = '6.6';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -3011,6 +3103,7 @@
   // Kurz vor Schluss anhalten, dann kann YouTube kein nächstes Video starten
   function finished() {
     flushStats();
+    if (watching && watching.id === watchId()) watching.done = true;
     const id = watchId();
     if (id) {
       save('seen', [...load('seen', []).filter((x) => x !== id), id].slice(-1500));
@@ -3063,12 +3156,14 @@
     const playing = isWatch() && v && !v.paused;
     if (playing) {
       addTime('watch', sec);
-      if (!isAd(v)) logWatch(currentVideo(), sec);
+      if (!isAd(v)) { logWatch(currentVideo(), sec); watchStep(sec); }
       save('last', now);
     } else if (now - lastTouch < 30e3 && !document.hidden) {
       addTime('browse', sec);
       save('last', now);
     }
+    if (!isWatch() && watching) flushWatch();
+    if (sessionStorage.getItem(KEY + 'paired') && document.body) { sessionStorage.removeItem(KEY + 'paired'); openLayer(el('h2', {}, 'Mit dem Kompass verbunden'), el('p', {}, 'Ab jetzt lernt YouTube still mit und bekommt dein Profil zurück. Unter dem Zahnrad bei „Mein Geschmack“ kannst du die Verbindung jederzeit trennen.'), btn('Fertig', closeLayer, true)); sendKompass(true); }
     updateBar();
     if (pageName() === 'shelf') renderShelf();
     if (pageName() === 'subs' && !isCurrent(program())) sweepSoon();
@@ -3087,6 +3182,8 @@
     (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS + STAMM_CSS + LOOK_CSS));
     new MutationObserver(sweepSoon).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     setInterval(tick, 1000);
+    setInterval(() => sendKompass(false), 60e3);
+    setTimeout(() => sendKompass(false), 8000);
     setInterval(watchSheets, 300);
     loadAiList();
     window.addEventListener('scroll', () => { if (!isWatch()) sweepSoon(); }, { capture: true, passive: true });
