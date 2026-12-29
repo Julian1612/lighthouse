@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.12
+// @version      5.13
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -45,6 +45,15 @@
       document.body.appendChild(b);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true }); else look();
+    // Tampermonkey fragt in einem eigenen Fenster nach. Kommt man von dort zurück, ist das Update erledigt: gleich zur App
+    let away = false;
+    const gone = () => { away = true; };
+    const backAgain = () => { if (away && document.visibilityState === 'visible') home(); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gone(); else backAgain(); });
+    window.addEventListener('pagehide', gone);
+    window.addEventListener('blur', gone);
+    window.addEventListener('focus', backAgain);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { away = true; backAgain(); } });
     return;
   }
   if (window.top !== window.self) return; // nie in der versteckten Suchseite mitlaufen
@@ -2292,7 +2301,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.12';
+  const VERSION = '5.13';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

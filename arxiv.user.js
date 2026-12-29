@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      2.3
+// @version      2.4
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -44,6 +44,15 @@
       document.body.appendChild(b);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true }); else look();
+    // Tampermonkey fragt in einem eigenen Fenster nach. Kommt man von dort zurück, ist das Update erledigt: gleich zur App
+    let away = false;
+    const gone = () => { away = true; };
+    const backAgain = () => { if (away && document.visibilityState === 'visible') home(); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gone(); else backAgain(); });
+    window.addEventListener('pagehide', gone);
+    window.addEventListener('blur', gone);
+    window.addEventListener('focus', backAgain);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { away = true; backAgain(); } });
     return;
   }
 
@@ -474,7 +483,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '2.3';
+  const VERSION = '2.4';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.4
+// @version      6.5
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -43,6 +43,15 @@
       document.body.appendChild(b);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true }); else look();
+    // Tampermonkey fragt in einem eigenen Fenster nach. Kommt man von dort zurück, ist das Update erledigt: gleich zur App
+    let away = false;
+    const gone = () => { away = true; };
+    const backAgain = () => { if (away && document.visibilityState === 'visible') home(); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gone(); else backAgain(); });
+    window.addEventListener('pagehide', gone);
+    window.addEventListener('blur', gone);
+    window.addEventListener('focus', backAgain);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { away = true; backAgain(); } });
     return;
   }
   if (window.top !== window.self || window.__ohneSog) return;
@@ -2406,7 +2415,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '6.4';
+  const VERSION = '6.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

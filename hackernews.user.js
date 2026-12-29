@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      2.4
+// @version      2.5
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
@@ -43,6 +43,15 @@
       document.body.appendChild(b);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', look, { once: true }); else look();
+    // Tampermonkey fragt in einem eigenen Fenster nach. Kommt man von dort zurück, ist das Update erledigt: gleich zur App
+    let away = false;
+    const gone = () => { away = true; };
+    const backAgain = () => { if (away && document.visibilityState === 'visible') home(); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gone(); else backAgain(); });
+    window.addEventListener('pagehide', gone);
+    window.addEventListener('blur', gone);
+    window.addEventListener('focus', backAgain);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) { away = true; backAgain(); } });
     return;
   }
 
@@ -366,7 +375,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '2.4';
+  const VERSION = '2.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
