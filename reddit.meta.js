@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.10
+// @version      5.11
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -9,6 +9,7 @@
 // @match        https://www.reddit.com/*
 // @match        https://reddit.com/*
 // @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
+// @match        https://julian1612.github.io/lighthouse/*
 // @exclude      https://www.reddit.com/svc/*
 // @grant        GM_getValue
 // @grant        GM_setValue

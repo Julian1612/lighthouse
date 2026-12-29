@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.2
+// @version      6.3
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -9,6 +9,7 @@
 // @match        *://m.youtube.com/*
 // @match        *://www.youtube.com/*
 // @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
+// @match        https://julian1612.github.io/lighthouse/*
 // @exclude      *://*.youtube.com/embed/*
 // @grant        GM_getValue
 // @grant        GM_setValue

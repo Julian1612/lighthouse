@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      2.2
+// @version      2.3
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
+// @match        https://julian1612.github.io/lighthouse/*
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -22,12 +23,12 @@
 (() => {
   'use strict';
   // Nach „Neueste Fassung holen“ steht man auf der rohen Code-Seite: zurück zur App, sobald die neue Fassung drin ist
-  if (location.hostname === 'raw.githubusercontent.com') {
+  if (location.hostname === 'raw.githubusercontent.com' || location.hostname === 'julian1612.github.io') {
     if (!location.pathname.endsWith('/hackernews.user.js') || typeof GM_getValue !== 'function') return;
     const back = GM_getValue('back', null);
     if (!back || !back.url || Date.now() - back.at > 30 * 60e3) return;
-    // Im eigenen Tab geöffnet: Tab schließen, die App liegt darunter. Sonst die App hier wieder laden
-    const home = () => { try { window.close(); } catch { /* egal */ } setTimeout(() => { GM_setValue('back', null); location.replace(back.url); }, 400); };
+    // Die App an der Stelle wieder laden, an der man war
+    const home = () => { GM_setValue('back', null); location.replace(back.url); };
     const look = () => {
       const m = /@version\s+([\d.]+)/.exec((document.body && document.body.textContent || '').slice(0, 4000));
       const mine = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : '';
@@ -365,7 +366,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '2.2';
+  const VERSION = '2.3';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -374,14 +375,12 @@
     GM_xmlhttpRequest({ method: 'GET', url: `${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`, timeout: 12000, onerror: () => no(new Error('netz')), ontimeout: () => no(new Error('zeit')),
       onload: (r) => { const v = r.status === 200 ? readVersion(r.responseText) : ''; if (v) ok(v); else no(new Error('leer')); } });
   });
-  // In einem neuen Tab, damit die App hier stehen bleibt; geht das nicht, dann eben hier
-  // Safari öffnet einen Tab nur direkt beim Tippen, darum kann der Tab schon vorher bereitstehen
-  const install = (tab) => {
+  // Im selben Tab. Die Datei kommt von GitHub Pages: Dort darf das Skript laufen und nach dem Update zurückspringen
+  // (auf raw.githubusercontent.com blockt GitHub jedes Skript, darum blieb man dort auf dem Code hängen)
+  const PAGES = 'https://julian1612.github.io/lighthouse/hackernews';
+  const install = () => {
     if (hasGM) GM_setValue('back', { url: location.href, at: Date.now() });
-    const url = `${SOURCE}.user.js`;
-    if (tab && !tab.closed) { tab.location.href = url; return; }
-    const w = window.open(url, '_blank');
-    if (!w) location.assign(url);
+    location.assign(`${PAGES}.user.js`);
   };
   // Zurück aus dem Update-Tab: einmal neu laden, dann läuft gleich die neue Fassung
   document.addEventListener('visibilitychange', () => {
@@ -400,9 +399,7 @@
     const note = el('small', {}, `Du hast Fassung ${VERSION}`);
     return el('button', { type: 'button', className: 'sog-alt', onclick: async () => {
       note.textContent = 'Ich schaue nach';
-      const tab = window.open('', '_blank'); // gleich beim Tippen, sonst blockt Safari
-      const shut = () => { try { if (tab) tab.close(); } catch { /* egal */ } };
-      try { const v = await latest(); if (newer(v, VERSION)) { note.textContent = `Fassung ${v} wird geöffnet`; install(tab); } else { shut(); note.textContent = `Du hast schon die neueste, ${VERSION}`; } } catch { shut(); note.textContent = 'Gerade nicht erreichbar, versuch es gleich noch mal'; }
+      try { const v = await latest(); if (newer(v, VERSION)) { note.textContent = `Fassung ${v} wird geöffnet`; install(); } else { note.textContent = `Du hast schon die neueste, ${VERSION}`; } } catch { note.textContent = 'Gerade nicht erreichbar, versuch es gleich noch mal'; }
     } }, 'Neueste Fassung holen', note);
   }
   // ───────────── Darstellung und Einstellungsseite: in allen Apps gleich ─────────────
