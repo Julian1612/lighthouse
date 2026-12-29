@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      1.9
+// @version      2.0
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -28,7 +28,7 @@
     const back = GM_getValue('back', null);
     if (!back || !back.url || Date.now() - back.at > 30 * 60e3) return;
     // Im eigenen Tab geöffnet: Tab schließen, die App liegt darunter. Sonst die App hier wieder laden
-    const home = () => { GM_setValue('back', null); try { window.close(); } catch { /* egal */ } setTimeout(() => location.replace(back.url), 400); };
+    const home = () => { try { window.close(); } catch { /* egal */ } setTimeout(() => { GM_setValue('back', null); location.replace(back.url); }, 400); };
     const look = () => {
       const m = /@version\s+([\d.]+)/.exec((document.body && document.body.textContent || '').slice(0, 4000));
       const mine = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : '';
@@ -143,6 +143,21 @@
     if (m.content !== c) m.content = c;
   }
   setInterval(paintBar, 1500);
+  // Safari 26 färbt seine untere Leiste nach dem, was fest am unteren Rand steht (sonst manchmal nach der Pille):
+  // ein unsichtbarer Streifen in der Hintergrundfarbe, über die ganze Breite, gibt immer dieselbe Farbe vor
+  function edgeStrip() {
+    if (!document.body) return;
+    let s = document.getElementById('sog-edge');
+    if (document.documentElement.dataset.sogPage === 'original') { if (s) s.remove(); return; }
+    if (!s) {
+      s = document.createElement('div');
+      s.id = 'sog-edge';
+      s.setAttribute('aria-hidden', 'true');
+      s.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;height:3px;background:var(--sog-paper);pointer-events:none;z-index:2147483647');
+    }
+    if (s.parentNode !== document.body || s.nextSibling) document.body.appendChild(s);
+  }
+  setInterval(edgeStrip, 1500);
   let nightWas = null;
   function nightTick() {
     const n = isNight();
@@ -458,16 +473,27 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '1.9';
+  const VERSION = '2.0';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
   // In einem neuen Tab, damit die App hier stehen bleibt; geht das nicht, dann eben hier
-  const install = () => {
+  // Safari öffnet einen Tab nur direkt beim Tippen, darum kann der Tab schon vorher bereitstehen
+  const install = (tab) => {
     if (hasGM) GM_setValue('back', { url: location.href, at: Date.now() });
-    const w = window.open(`${SOURCE}.user.js`, '_blank');
-    if (!w) location.assign(`${SOURCE}.user.js`);
+    const url = `${SOURCE}.user.js`;
+    if (tab && !tab.closed) { tab.location.href = url; return; }
+    const w = window.open(url, '_blank');
+    if (!w) location.assign(url);
   };
+  // Zurück aus dem Update-Tab: einmal neu laden, dann läuft gleich die neue Fassung
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !hasGM) return;
+    const b = GM_getValue('back', null);
+    if (!b || b.url !== location.href || Date.now() - b.at < 2000 || Date.now() - b.at > 30 * 60e3) return;
+    GM_setValue('back', null);
+    location.reload();
+  });
   function freshCard() {
     const box = el('div', { className: 'sog-fresh' });
     latest().then((v) => { if (newer(v, VERSION)) box.replaceChildren(el('button', { type: 'button', className: 'sog-main', onclick: install }, 'Neue Fassung da', el('small', {}, `Tippen, um ${v} zu installieren`))); }).catch(() => {});
@@ -477,7 +503,9 @@
     const note = el('small', {}, `Du hast Fassung ${VERSION}`);
     return el('button', { type: 'button', className: 'sog-alt', onclick: async () => {
       note.textContent = 'Ich schaue nach';
-      try { const v = await latest(); if (newer(v, VERSION)) { note.textContent = `Fassung ${v} wird geöffnet`; install(); } else note.textContent = `Du hast schon die neueste, ${VERSION}`; } catch { note.textContent = 'Gerade nicht erreichbar, versuch es gleich noch mal'; }
+      const tab = window.open('', '_blank'); // gleich beim Tippen, sonst blockt Safari
+      const shut = () => { try { if (tab) tab.close(); } catch { /* egal */ } };
+      try { const v = await latest(); if (newer(v, VERSION)) { note.textContent = `Fassung ${v} wird geöffnet`; install(tab); } else { shut(); note.textContent = `Du hast schon die neueste, ${VERSION}`; } } catch { shut(); note.textContent = 'Gerade nicht erreichbar, versuch es gleich noch mal'; }
     } }, 'Neueste Fassung holen', note);
   }
   // ───────────── Darstellung und Einstellungsseite: in allen Apps gleich ─────────────
