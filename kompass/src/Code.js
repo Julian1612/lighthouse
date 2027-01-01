@@ -106,6 +106,9 @@ function doGet(e) {
   if (!allowed_(q.k)) return HtmlService.createHtmlOutput('<p style="font:18px Georgia,serif;padding:40px">Dieser Kompass braucht seinen Schlüssel im Link.</p>').setTitle('Kompass');
   if (q.p === 'profil') return json_({ ok: true, profile: withAi_(kompassCompact(profile_(false))) });
   var t = HtmlService.createTemplateFromFile('Kompass');
-  t.data = JSON.stringify({ profile: profile_(q.neu === '1'), url: ScriptApp.getService().getUrl(), k: q.k, sheet: book_().getUrl(), ai: ai_(), aiState: aiState_(), hasKey: !!props_().getProperty('GEMINI_KEY') });
+  var ev = readEvents_();
+  var counts = {};
+  ev.forEach(function (x) { var c = counts[x.app] || (counts[x.app] = {}); c[x.a] = (c[x.a] || 0) + 1; });
+  t.data = JSON.stringify({ recent: ev.slice(-40).reverse(), total: ev.length, counts: counts, profile: profile_(q.neu === '1'), url: ScriptApp.getService().getUrl(), k: q.k, sheet: book_().getUrl(), ai: ai_(), aiState: aiState_(), hasKey: !!props_().getProperty('GEMINI_KEY') });
   return t.evaluate().setTitle('Kompass').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }

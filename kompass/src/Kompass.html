@@ -230,6 +230,22 @@ if (ai && (ai.interests || []).length) {
   root.append.apply(root, kids);
 })();
 
+// ── Was erfasst wurde: die letzten Ereignisse in Klartext ──
+var SAY = { 'öffnen': 'geöffnet', 'lesen': 'gelesen', 'schauen': 'angeschaut', 'daumen': 'Daumen', 'like': 'Like', 'merken': 'gemerkt', 'teilen': 'geteilt', 'suche': 'gesucht', 'klick': 'angeklickt', 'zeigen': 'vorgeschlagen' };
+function what(e) {
+  var s = SAY[e.a] || e.a;
+  if (e.a === 'daumen' || e.a === 'like') s += e.v > 0 ? ' hoch' : e.v < 0 ? ' runter' : ' zurückgenommen';
+  if ((e.a === 'lesen' || e.a === 'schauen') && e.s) s += ', ' + Math.round((e.v || 0) * 100) + ' %, ' + Math.max(1, Math.round(e.s / 60)) + ' Min.';
+  return s;
+}
+root.append(el('h2', {}, 'Zuletzt erfasst'));
+var sums = Object.keys(DATA.counts || {}).map(function (a) { var c = DATA.counts[a]; var n = 0; for (var k in c) n += c[k]; return (APPS[a] || a) + ' ' + n; });
+root.append(el('p', { class: 'meta' }, DATA.total ? DATA.total + ' Ereignisse insgesamt: ' + sums.join(', ') : 'Noch nichts erfasst. Verbinde unten eine App, dann erscheint hier, was sie meldet.'));
+(DATA.recent || []).forEach(function (e) {
+  var when = new Date(e.t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  root.append(el('div', { class: 'row' }, el('span', {}, e.ti || e.id, el('small', { class: 'why' }, (APPS[e.app] || e.app) + ' · ' + what(e) + (e.q ? ' · ' + e.q : ''))), el('small', {}, when)));
+});
+
 // ── Apps verbinden: ein Tipp, dann kennt die App den Weg hierher ──
 root.append(el('h2', {}, 'Apps verbinden'), el('p', {}, 'Tipp auf dem iPhone auf eine App. Sie öffnet sich und merkt sich den Kompass. Danach lernt sie still mit und bekommt dein Profil zurück.'));
 var pair = btoa(JSON.stringify({ u: DATA.url, k: DATA.k })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
