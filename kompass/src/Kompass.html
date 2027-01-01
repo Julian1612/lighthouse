@@ -42,6 +42,13 @@
   .foot{font-family:var(--sans);font-size:14px;color:var(--soft);margin-top:30px}
   .foot a{color:var(--soft)}
   .empty{padding:34px 22px;text-align:center;font-size:17px;line-height:1.5;color:var(--soft)}
+  .grow{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:0 0 12px}
+  .grow h3{font-family:var(--sans);font-size:18px;margin:0 0 4px}
+  .grow p{font-size:16px;margin:0 0 12px;color:var(--soft)}
+  a.chip{color:var(--ink);text-decoration:none}
+  .why{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+  input.key{width:100%;font:16px var(--sans);padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:0 0 10px}
+  button.app{width:100%;cursor:pointer;margin:0 0 10px}
 </style>
 </head>
 <body>
@@ -75,7 +82,7 @@ var stand = new Date(p.at).toLocaleString('de-DE', { day: 'numeric', month: 'lon
 root.append(
   el('p', { class: 'kicker' }, 'Lighthouse'),
   el('h1', {}, 'Kompass'),
-  el('p', { class: 'say' }, good.length ? 'Wohin deine Neugier zeigt. Je größer ein Feld, desto mehr bekommst du davon.' : 'Hier entsteht die Karte deiner Interessen.'),
+  el('p', { class: 'say' }, DATA.ai && DATA.ai.summary ? DATA.ai.summary : good.length ? 'Wohin deine Neugier zeigt. Je größer ein Feld, desto mehr bekommst du davon.' : 'Hier entsteht die Karte deiner Interessen.'),
   el('p', { class: 'meta' }, p.items + (p.items === 1 ? ' Beitrag' : ' Beiträge') + (appNames.length ? ' aus ' + appNames.map(function (a) { return APPS[a] || a; }).join(', ') : '') + ', Stand ' + stand)
 );
 
@@ -182,10 +189,51 @@ if ((p.weeks || []).length) {
   root.append(el.apply(null, ['div', { class: 'legend' }].concat(appNames.map(function (a) { var i = el('i', {}); i.style.background = APP_COLOR[a] || 'var(--soft)'; return el('span', {}, i, APPS[a] || a); }))));
 }
 
+// ── Was dich weiterbringen könnte: Gemini schlägt Richtungen vor, jede mit einer Suche in der passenden App ──
+var SEARCH = { youtube: 'https://m.youtube.com/results?search_query=', wikipedia: 'https://de.m.wikipedia.org/w/index.php?search=', arxiv: 'https://arxiv.org/?ansicht=suche&q=', reddit: 'https://www.reddit.com/search/?q=', hackernews: 'https://news.ycombinator.com/?ansicht=suche&q=' };
+var ai = DATA.ai;
+if (ai && (ai.grow || []).length) {
+  root.append(el('h2', {}, 'Was dich weiterbringen könnte'));
+  ai.grow.forEach(function (g) {
+    var links = el('div', { class: 'chips' });
+    Object.keys(SEARCH).forEach(function (a) { var q = g.search && g.search[a]; if (q) links.append(el('a', { class: 'chip', href: SEARCH[a] + encodeURIComponent(q) }, el('b', {}, APPS[a]), el('small', {}, q))); });
+    root.append(el('div', { class: 'grow' }, el('h3', {}, g.topic), el('p', {}, g.why), links));
+  });
+}
+if (ai && (ai.interests || []).length) {
+  root.append(el('h2', {}, 'So sieht Gemini dich'));
+  ai.interests.forEach(function (x) { root.append(el('div', { class: 'row' }, el('span', {}, x.name, el('small', { class: 'why' }, x.why || '')), el('small', {}, Math.round((x.weight || 0) * 100) + ' %'))); });
+  (ai.avoid || []).forEach(function (x) { root.append(el('div', { class: 'row' }, el('span', {}, 'Weniger: ' + x.name, el('small', { class: 'why' }, x.why || '')), el('small', {}, ''))); });
+}
+
+// ── Gemini-Schlüssel: nur hier gespeichert, die Apps sehen ihn nie ──
+(function () {
+  var st = DATA.aiState;
+  var say = el('p', { class: 'meta', 'aria-live': 'polite' }, DATA.hasKey ? (st && st.err ? 'Letzte Auswertung ging schief: ' + st.err : 'Gemini wertet jeden Morgen um 5 Uhr aus' + (ai ? ', zuletzt ' + new Date(ai.at).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '') + '.') : 'Mit einem Gemini-Schlüssel fasst Gemini einmal am Tag deine Interessen zusammen und schlägt vor, was dich weiterbringt. Dafür gehen die Titel und deine Reaktionen an Google.');
+  var input = el('input', { type: 'password', placeholder: DATA.hasKey ? 'Neuen Schlüssel eintragen' : 'Gemini-Schlüssel (aistudio.google.com)', autocomplete: 'off', class: 'key' });
+  var busy = function (b, t) { say.textContent = t; };
+  var call = function (fn, arg, t) {
+    busy(true, t);
+    var r = google.script.run.withSuccessHandler(function (x) { say.textContent = x.msg; if (x.ok) setTimeout(function () { location.reload(); }, 900); }).withFailureHandler(function (e) { say.textContent = 'Fehler: ' + (e && e.message || e); });
+    if (arg === undefined) r[fn](DATA.k); else r[fn](DATA.k, arg);
+  };
+  var save = el('button', { type: 'button', class: 'app go' }, 'Schlüssel speichern');
+  save.addEventListener('click', function () { if (input.value.trim()) call('saveGemini', input.value.trim(), 'Prüfe den Schlüssel und werte aus …'); });
+  var kids = [el('h2', {}, 'Gemini'), say, input, save];
+  if (DATA.hasKey) {
+    var now = el('button', { type: 'button', class: 'app' }, 'Jetzt neu auswerten');
+    now.addEventListener('click', function () { call('runGemini', undefined, 'Gemini liest gerade …'); });
+    var off = el('button', { type: 'button', class: 'app' }, 'Schlüssel löschen');
+    off.addEventListener('click', function () { call('forgetGemini', undefined, 'Lösche …'); });
+    kids.push(now, off);
+  }
+  root.append.apply(root, kids);
+})();
+
 // ── Apps verbinden: ein Tipp, dann kennt die App den Weg hierher ──
 root.append(el('h2', {}, 'Apps verbinden'), el('p', {}, 'Tipp auf dem iPhone auf eine App. Sie öffnet sich und merkt sich den Kompass. Danach lernt sie still mit und bekommt dein Profil zurück.'));
 var pair = btoa(JSON.stringify({ u: DATA.url, k: DATA.k })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-var READY = { youtube: 'https://m.youtube.com/#lighthouse=' };
+var READY = { youtube: 'https://m.youtube.com/#lighthouse=', reddit: 'https://www.reddit.com/#lighthouse=', wikipedia: 'https://de.m.wikipedia.org/wiki/Hauptseite#lighthouse=', hackernews: 'https://news.ycombinator.com/#lighthouse=', arxiv: 'https://arxiv.org/#lighthouse=' };
 var box = el('div', { class: 'apps' });
 Object.keys(APPS).forEach(function (a) {
   var on = !!READY[a];

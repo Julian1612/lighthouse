@@ -98,14 +98,14 @@ function doPost(e) {
     if (extra > 0) sh.deleteRows(2, extra);
   } finally { lock.releaseLock(); }
   var p = profile_(rows.length > 0 && Math.random() < 0.25);
-  return json_({ ok: true, got: rows.length, profile: kompassCompact(p) });
+  return json_({ ok: true, got: rows.length, profile: withAi_(kompassCompact(p)) });
 }
 
 function doGet(e) {
   var q = (e && e.parameter) || {};
   if (!allowed_(q.k)) return HtmlService.createHtmlOutput('<p style="font:18px Georgia,serif;padding:40px">Dieser Kompass braucht seinen Schlüssel im Link.</p>').setTitle('Kompass');
-  if (q.p === 'profil') return json_({ ok: true, profile: kompassCompact(profile_(false)) });
+  if (q.p === 'profil') return json_({ ok: true, profile: withAi_(kompassCompact(profile_(false))) });
   var t = HtmlService.createTemplateFromFile('Kompass');
-  t.data = JSON.stringify({ profile: profile_(q.neu === '1'), url: ScriptApp.getService().getUrl(), k: q.k, sheet: book_().getUrl() });
+  t.data = JSON.stringify({ profile: profile_(q.neu === '1'), url: ScriptApp.getService().getUrl(), k: q.k, sheet: book_().getUrl(), ai: ai_(), aiState: aiState_(), hasKey: !!props_().getProperty('GEMINI_KEY') });
   return t.evaluate().setTitle('Kompass').addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }

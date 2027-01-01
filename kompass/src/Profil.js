@@ -46,6 +46,10 @@ function kompassSignal(e) {
   var v = Number(e.v) || 0;
   switch (e.a) {
     case 'daumen': return v > 0 ? 2 : v < 0 ? -2 : 0;
+    case 'like': return v > 0 ? 1.5 : v < 0 ? -1.5 : 0; // Like-Knopf der Plattform selbst
+    case 'teilen': return 1;
+    case 'suche': return 0.6; // wonach du von dir aus fragst, zählt als echtes Interesse
+    case 'klick': return 0.3;
     case 'merken': return 0.8;
     case 'öffnen': return 0.3;
     case 'schauen': case 'lesen': {
@@ -54,7 +58,7 @@ function kompassSignal(e) {
       if (v < 0.15 && sec < 60) return -0.4; // gleich wieder weg: eher nicht
       return 0.2 + 0.8 * v;
     }
-    default: return 0; // zeigen und Unbekanntes zählen nur mit
+    default: return 0; // zeigen und Unbekanntes zählen erst in der Summe
   }
 }
 
@@ -69,14 +73,17 @@ function kompassProfile(events, now) {
     var e = events[i];
     if (!e || !e.id) continue;
     var key = e.app + ':' + e.id;
-    var it = items[key] || (items[key] = { app: e.app, id: e.id, ti: '', q: '', at: 0, thumb: null, watch: null, list: false, open: false, shown: 0 });
+    var it = items[key] || (items[key] = { app: e.app, id: e.id, ti: '', q: '', at: 0, thumb: null, like: null, watch: null, list: false, open: false, share: false, search: false, shown: 0 });
     if (e.ti) it.ti = e.ti;
     if (e.q) it.q = e.q;
     it.at = Math.max(it.at, Number(e.t) || 0);
     if (e.a === 'daumen') { if (!it.thumb || e.t >= it.thumb.t) it.thumb = e; }
     else if (e.a === 'schauen' || e.a === 'lesen') { var s = kompassSignal(e); if (!it.watch || s > it.watch.s) it.watch = { s: s, sec: Number(e.s) || 0 }; it.watchSec = (it.watchSec || 0) + (Number(e.s) || 0); }
     else if (e.a === 'merken') it.list = true;
-    else if (e.a === 'öffnen') it.open = true;
+    else if (e.a === 'öffnen' || e.a === 'klick') it.open = true;
+    else if (e.a === 'like') { if (!it.like || e.t >= it.like.t) it.like = e; }
+    else if (e.a === 'teilen') it.share = true;
+    else if (e.a === 'suche') it.search = true;
     else if (e.a === 'zeigen') it.shown += 1;
   }
   var words = {};
@@ -87,7 +94,9 @@ function kompassProfile(events, now) {
   var list = Object.keys(items).map(function (k) { return items[k]; });
   for (var j = 0; j < list.length; j++) {
     var x = list[j];
-    var score = (x.thumb ? kompassSignal(x.thumb) : 0) + (x.watch ? x.watch.s : x.open ? 0.3 : 0) + (x.list ? 0.8 : 0);
+    var score = (x.thumb ? kompassSignal(x.thumb) : 0) + (x.like ? kompassSignal(x.like) : 0) + (x.watch ? x.watch.s : x.open ? 0.3 : 0) + (x.list ? 0.8 : 0) + (x.share ? 1 : 0) + (x.search ? 0.6 : 0);
+    // Oft gezeigt und nie angetippt: leise weniger davon
+    if (!score && x.shown && now - x.at > 864e5) score = -0.12 * Math.min(3, x.shown);
     var ap = apps[x.app] || (apps[x.app] = { items: 0, sec: 0 });
     ap.items += 1;
     ap.sec += x.watchSec || 0;
@@ -123,7 +132,7 @@ function kompassProfile(events, now) {
   var lean = function (o, calm) { return Math.tanh(o.sum / (o.w + calm)); };
   var pickTopic = function (o) { var best = ''; var n = 0; for (var k in o.topics) if (o.topics[k] > n) { n = o.topics[k]; best = k; } return best; };
   var wordList = Object.keys(words).map(function (k) { var o = words[k]; return { k: k, name: o.name, score: lean(o, 1.5), n: o.n, topic: pickTopic(o), apps: Object.keys(o.apps) }; })
-    .filter(function (o) { return o.n > 1 || Math.abs(o.score) > 0.5; })
+    .filter(function (o) { return o.n > 1 || Math.abs(o.score) > 0.12; })
     .sort(function (p, q) { return Math.abs(q.score) * Math.sqrt(q.n) - Math.abs(p.score) * Math.sqrt(p.n); }).slice(0, 400);
   var topicList = Object.keys(topics).map(function (k) { var o = topics[k]; return { name: o.name, score: lean(o, 2), n: o.n, apps: Object.keys(o.apps) }; })
     .sort(function (p, q) { return q.score * Math.sqrt(q.n) - p.score * Math.sqrt(p.n); });

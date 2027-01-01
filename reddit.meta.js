@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.13
+// @version      5.14
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -18,6 +18,8 @@
 // @connect      api.reddit.com
 // @connect      old.reddit.com
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==

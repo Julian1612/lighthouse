@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      2.13
+// @version      2.14
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -24,6 +24,8 @@
 // @grant        GM_addStyle
 // @grant        GM_xmlhttpRequest
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==

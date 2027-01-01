@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.7
+// @version      6.8
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -1895,7 +1895,7 @@
     const id = watchId();
     if (watching && watching.id !== id) flushWatch();
     if (!id || !kompass()) return;
-    if (!watching) { const v = currentVideo(); watching = { id, title: v.title, channel: v.channel, sec: 0, done: false }; }
+    if (!watching) { const v = currentVideo(); watching = { id, title: v.title, channel: v.channel, sec: 0, done: false }; note('öffnen', watching); }
     watching.sec += sec;
     const d = mainVideo()?.duration;
     if (isFinite(d) && d > 0) watching.dur = d;
@@ -1908,6 +1908,25 @@
     note('schauen', w, { v: w.done ? 1 : w.dur ? Math.min(1, Math.round((w.sec / w.dur) * 100) / 100) : 0, s: Math.round(w.sec) });
   }
   window.addEventListener('pagehide', () => { flushWatch(); sendKompass(false); }, true);
+  // YouTubes eigener Daumen unter dem Video zählt mit: hoch, runter oder zurückgenommen
+  const LIKE = 'like-button-view-model, ytm-like-button-renderer, #segmented-like-button';
+  const DISLIKE = 'dislike-button-view-model, #segmented-dislike-button';
+  document.addEventListener('click', (e) => {
+    const b = e.target instanceof Element ? e.target.closest(`:is(${LIKE}, ${DISLIKE}) button`) : null;
+    if (!b || !isWatch() || !kompass()) return;
+    const up = !b.closest(DISLIKE);
+    const v = currentVideo();
+    setTimeout(() => { const p = b.getAttribute('aria-pressed'); const on = p === null ? true : p === 'true'; note('like', v, { v: on ? (up ? 1 : -1) : 0 }); }, 450);
+  }, true);
+  // Wonach du suchst, einmal pro Suchbegriff
+  let lastSearch = '';
+  function searchStep() {
+    if (location.pathname !== '/results') return;
+    const q = (new URLSearchParams(location.search).get('search_query') || '').trim();
+    if (!q || q === lastSearch) return;
+    lastSearch = q;
+    note('suche', { id: 'suche:' + q.toLowerCase().slice(0, 70), title: q, channel: '' });
+  }
   // Das geteilte Profil: Wörter und Kanäle, die dir in allen Apps gefallen haben
   function shared(v) {
     if (kmodel === null) kmodel = load('kprof', null) || false;
@@ -2031,6 +2050,8 @@
     const copy = () => navigator.clipboard?.writeText(url).then(copied, () => {});
     b.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation(); burst(b);
+      const sid = /youtu\.be\/([\w-]{11})/.exec(url)?.[1];
+      if (sid) note('teilen', { id: sid, title, channel: '' });
       if (typeof navigator.share !== 'function') { copy(); return; }
       navigator.share({ title, url }).catch((err) => { if (err?.name !== 'AbortError') copy(); });
     });
@@ -2252,6 +2273,7 @@
     const printed = [...new Set([...load('printed', []), ...(old?.printed || []), ...items.map((v) => v.id)])].slice(-3000);
     save('printed', printed);
     save('program', { day: programDay(), no: (old?.no || 0) + 1, told: true, items, film: chooseFilm(items)?.id || '', printed: printed.slice(-400) });
+    for (const v of items) note('zeigen', v);
     const film = items.find((v) => v.id === program().film);
     if (film) logFilm(film, programDay());
   }
@@ -2645,7 +2667,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '6.7';
+  const VERSION = '6.8';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -3301,6 +3323,7 @@
       save('last', now);
     }
     if (!isWatch() && watching) flushWatch();
+    searchStep();
     if (sessionStorage.getItem(KEY + 'paired') && document.body) { sessionStorage.removeItem(KEY + 'paired'); openLayer(el('h2', {}, 'Mit dem Kompass verbunden'), el('p', {}, 'Ab jetzt lernt YouTube still mit und bekommt dein Profil zurück. Unter dem Zahnrad bei „Mein Geschmack“ kannst du die Verbindung jederzeit trennen.'), btn('Fertig', closeLayer, true)); sendKompass(true); }
     updateBar();
     if (pageName() === 'shelf') renderShelf();

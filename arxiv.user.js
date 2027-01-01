@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      2.4
+// @version      2.5
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*
@@ -15,6 +15,8 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @connect      export.arxiv.org
 // @connect      huggingface.co
 // @run-at       document-start
@@ -112,7 +114,7 @@
 
   // ───────────── Speicher: fest in Tampermonkey, kurzlebiges im Browser ─────────────
   const KEY = 'arxivSog.';
-  const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking', 'look', 'night']);
+  const DURABLE = new Set(['list', 'days', 'seen', 'seminar', 'printed', 'fields', 'liking', 'look', 'night', 'kompass', 'kq', 'kprof', 'kstate']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   // ───────────── Ruhezeit: die App fährt herunter, nur die Suche bleibt ─────────────
@@ -213,6 +215,120 @@
   const goHome = () => go('/');
 
   // ───────────── Bausteine ─────────────
+  // ───────────── Kompass: still mitlernen und das Profil mit den anderen Apps teilen ─────────────
+  // Verbunden wird über einen Link aus dem Kompass (…#lighthouse=…). Ohne Verbindung wird nichts gesammelt und nichts verschickt.
+  // Geschickt wird nur: Kennung, Titel, Quelle, Lesezeit, Daumen, Merkliste, Teilen und Suchbegriffe.
+  const KOMPASS_APP = 'arxiv';
+  const kompass = () => load('kompass', null);
+  (function kPair() {
+    const m = /[#&]lighthouse=([\w-]+)/.exec(location.hash || '');
+    if (!m) return;
+    try {
+      const x = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (x && /^https:\/\/script\.google\.com\//.test(x.u) && x.k) { save('kompass', { u: x.u, k: x.k }); save('kprof', null); sessionStorage.setItem(KEY + 'paired', '1'); }
+    } catch { /* kaputter Link */ }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* egal */ }
+  })();
+  const kq = () => load('kq', []);
+  function kNote(a, v, extra) {
+    if (!kompass() || !v || !v.id) return;
+    save('kq', [...kq(), { t: Date.now(), a, id: String(v.id), ti: v.title || '', q: v.channel || '', ...(extra || {}) }].slice(-400));
+  }
+  let kSending = false;
+  let kMemo = null;
+  function kSend(force) {
+    const c = kompass();
+    if (!c || kSending || typeof GM_xmlhttpRequest !== 'function') return;
+    const q = kq();
+    const prof = load('kprof', null);
+    if (!q.length && !force && prof && Date.now() - prof.got < 6 * 3600e3) return;
+    kSending = true;
+    const batch = q.slice(0, 200);
+    const done = (err) => { kSending = false; save('kstate', { at: Date.now(), err }); };
+    GM_xmlhttpRequest({
+      method: 'POST', url: c.u, timeout: 25000,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      data: JSON.stringify({ k: c.k, app: KOMPASS_APP, ev: batch }),
+      onload: (r) => {
+        let x = null;
+        try { x = JSON.parse(r.responseText); } catch { /* keine Antwort in JSON */ }
+        if (!x || !x.ok) { done(x?.error || (r.status === 200 ? 'freigabe' : String(r.status))); return; }
+        const sent = new Set(batch.map((e) => `${e.t}${e.a}${e.id}`));
+        save('kq', kq().filter((e) => !sent.has(`${e.t}${e.a}${e.id}`)));
+        if (x.profile) { save('kprof', { ...x.profile, got: Date.now() }); kMemo = null; }
+        done('');
+      },
+      onerror: () => done('netz'),
+      ontimeout: () => done('zeit'),
+    });
+  }
+  // Lesezeit: nur Sekunden, in denen die Seite sichtbar ist und du in den letzten anderthalb Minuten etwas getan hast
+  let kLast = Date.now();
+  for (const t of ['touchstart', 'pointerdown', 'keydown', 'wheel', 'scroll']) window.addEventListener(t, () => { kLast = Date.now(); }, { capture: true, passive: true });
+  let kReading = null;
+  function kRead(v, need) {
+    if (kReading && kReading.id === String(v?.id)) return;
+    kReadDone();
+    if (!kompass() || !v || !v.id) return;
+    kReading = { id: String(v.id), title: v.title || '', channel: v.channel || '', need: need || 180, sec: 0, depth: 0 };
+    kNote('öffnen', kReading);
+  }
+  function kReadDone() {
+    const r = kReading;
+    kReading = null;
+    if (!r || r.sec < 5) return;
+    kNote('lesen', r, { v: Math.round(Math.max(r.depth, Math.min(1, r.sec / r.need)) * 100) / 100, s: Math.round(r.sec) });
+  }
+  setInterval(() => {
+    if (!kReading || document.hidden || Date.now() - kLast > 90e3) return;
+    kReading.sec += 1;
+    const box = document.querySelector('.sog-room, .sog-read') || document.scrollingElement || document.documentElement;
+    const d = (box.scrollTop + box.clientHeight) / Math.max(1, box.scrollHeight);
+    if (box.scrollHeight > box.clientHeight * 1.5) kReading.depth = Math.max(kReading.depth, Math.min(1, d));
+  }, 1000);
+  let kLastSearch = '';
+  function kSearch(q) {
+    q = String(q || '').replace(/\s+/g, ' ').trim();
+    if (!q || q === kLastSearch) return;
+    kLastSearch = q;
+    kNote('suche', { id: 'suche:' + q.toLowerCase().slice(0, 70), title: q, channel: '' });
+  }
+  window.addEventListener('pagehide', () => { kReadDone(); kSend(false); }, true);
+  setInterval(() => kSend(false), 60e3);
+  setTimeout(() => kSend(false), 8000);
+  // Nach dem Verbinden einmal bestätigen, sobald die Seite steht
+  const kPairedTimer = setInterval(() => {
+    if (!document.body) return;
+    clearInterval(kPairedTimer);
+    if (!sessionStorage.getItem(KEY + 'paired')) return;
+    sessionStorage.removeItem(KEY + 'paired');
+    setTimeout(() => { openLayer(el('h2', {}, 'Mit dem Kompass verbunden'), el('p', {}, 'Ab jetzt lernt diese App still mit und bekommt dein Profil aus allen Apps zurück. Unter dem Zahnrad kannst du die Verbindung jederzeit trennen.'), btn('Fertig', closeLayer, true)); kSend(true); }, 1500);
+  }, 500);
+  // Das geteilte Profil, zwischen -1 und 1: Stichworte aus dem Titel und die Quelle
+  const kWords = (t) => [...new Set((String(t || '').match(/[\p{L}][\p{L}\d-]{3,}|\b[A-Z][A-Z\d]{2,}\b/gu) || []).map((x) => x.toLowerCase()))];
+  function kShared(v) {
+    if (kMemo === null) kMemo = load('kprof', null) || false;
+    const p = kMemo;
+    if (!p || !p.words || !v) return 0;
+    const ws = kWords(v.title).map((t) => p.words[t] || 0).filter(Boolean).sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3);
+    const w = ws.length ? ws.reduce((a, b) => a + b, 0) / Math.sqrt(ws.length) : 0;
+    const s = (p.sources || {})[`${KOMPASS_APP}:${String(v.channel || '').toLowerCase()}`] || 0;
+    return Math.max(-1, Math.min(1, 0.6 * w + 0.5 * s));
+  }
+  function kompassSection(again) {
+    const c = kompass();
+    if (!c) return [el('h3', {}, 'Kompass'), el('p', {}, 'Noch nicht verbunden. Öffne den Kompass und tipp dort auf diese App. Dann lernt sie still mit und teilt dein Profil mit den anderen Apps.')];
+    const st = load('kstate', null);
+    const p = load('kprof', null);
+    const hm = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const line = !st ? 'Verbunden, noch nichts geschickt' : st.err === 'freigabe' ? 'Verbunden, aber der Kompass ist noch nicht freigegeben. Öffne ihn einmal und erlaube den Zugriff.' : st.err ? `Verbunden, zuletzt nicht erreichbar (${st.err})` : `Verbunden, zuletzt ${hm(st.at)} Uhr`;
+    const n = p ? Object.keys(p.words || {}).length : 0;
+    return [el('h3', {}, 'Kompass'),
+      el('div', { className: 'sog-row' }, el('span', {}, line, el('small', {}, `${kq().length} warten aufs Senden${p ? `, Profil mit ${n} ${n === 1 ? 'Stichwort' : 'Stichworten'}` : ''}`))),
+      el('a', { className: 'sog-alt', href: `${c.u}?k=${encodeURIComponent(c.k)}`, target: '_blank', rel: 'noopener' }, 'Kompass öffnen', el('small', {}, 'Deine Karte der Interessen')),
+      btn(['Trennen', el('small', {}, 'Nichts mehr senden, Profil hier vergessen')], () => { save('kompass', null); save('kq', []); save('kprof', null); kMemo = null; again?.(); })];
+  }
+
   function el(tag, props = {}, ...kids) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -318,6 +434,7 @@
   function rate(p, r) {
     const rest = verdicts().filter((x) => x.id !== p.id);
     save('liking', r ? [...rest, { id: p.id, r, t: p.title, w: wordsOf(p) }].slice(-300) : rest);
+    kNote('daumen', { id: p.id, title: p.title, channel: fieldOf(p.cat)[1] }, { v: r });
     model = null;
   }
   function learn() {
@@ -328,7 +445,9 @@
   }
   const taste = (p) => { const m = learn(); let s = 0; for (const w of wordsOf(p)) { const x = m.get(w); if (x) s += x.s / (x.n + 2); } return Math.max(-3, Math.min(3, s * 0.5)); };
   const clarity = (p) => { const n = (p.abs || '').length; return (n > 500 && n < 1700 ? 0.3 : 0) + (/\b(we (show|find|demonstrate|prove)|outperform|achiev|improv)\w*/i.test(p.abs || '') ? 0.4 : 0) + (/^[A-Z][\w-]+:/.test(p.title) ? 0.15 : 0); };
-  const score = (p) => Math.log1p(p.votes || 0) * 1.6 + taste(p) + clarity(p) - Math.max(0, (Date.now() - p.at) / 864e5 - 4) * 0.25;
+  // Dazu dein Profil aus dem Kompass: was dich in allen Apps interessiert
+  const fits = (p) => kShared({ title: p.title, channel: fieldOf(p.cat)[1] });
+  const score = (p) => Math.log1p(p.votes || 0) * 1.6 + taste(p) + 1.5 * fits(p) + clarity(p) - Math.max(0, (Date.now() - p.at) / 864e5 - 4) * 0.25;
 
   // ───────────── Das Seminar des Tages ─────────────
   function slotNow(d = new Date()) {
@@ -375,7 +494,7 @@
       const next = lanes[i].shift();
       if (!next) continue;
       const { p } = next;
-      pick.push({ id: p.id, why: (p.votes || 0) >= 30 ? 'Viel beachtet' : taste(p) > 0.6 ? 'Passt zu dir' : '' });
+      pick.push({ id: p.id, why: (p.votes || 0) >= 30 ? 'Viel beachtet' : taste(p) > 0.6 || fits(p) > 0.35 ? 'Passt zu dir' : '' });
     }
     // Ein Platz bleibt für etwas, das der Algorithmus nicht vorne hätte: so bleibt es überraschend
     const others = pool.filter(({ p }) => !pick.some((x) => x.id === p.id));
@@ -387,6 +506,7 @@
     const rest = others.map(({ p }) => p.id).filter((id) => id !== wild?.id).slice(0, 120);
     save('seminar', { key: s.key, day: s.day, fields: mine.join(','), from: pool.length, rest, items: pick.map((x) => ({ ...x, ...papers.get(x.id) })) });
     save('printed', [...old, ...pick.map((x) => x.id)].slice(-1500));
+    for (const x of pick) { const q = papers.get(x.id); if (q) kNote('zeigen', { id: q.id, title: q.title, channel: fieldOf(q.cat)[1] }); }
   }
   const seen = () => new Set(load('seen', []));
   const markSeen = (id) => { const all = load('seen', []); if (!all.includes(id)) save('seen', [...all, id].slice(-3000)); };
@@ -397,7 +517,7 @@
   const drop = (id) => save('list', list().filter((x) => x.id !== id));
   function toggleList(p, then) {
     if (onList(p.id)) { drop(p.id); then?.(); updateBar(); return; }
-    const add = () => { save('list', [...list(), { id: p.id, title: p.title, abs: (p.abs || '').slice(0, 700), cat: p.cat, authors: (p.authors || []).slice(0, 6), at: p.at, kept: Date.now() }]); then?.(); updateBar(); };
+    const add = () => { save('list', [...list(), { id: p.id, title: p.title, abs: (p.abs || '').slice(0, 700), cat: p.cat, authors: (p.authors || []).slice(0, 6), at: p.at, kept: Date.now() }]); kNote('merken', { id: p.id, title: p.title, channel: fieldOf(p.cat)[1] }); then?.(); updateBar(); };
     if (list().length < LIST_MAX) { add(); return; }
     openLayer(el('h2', {}, 'Deine Merkliste ist voll.'), el('p', {}, 'Welches Paper soll dafür raus?'),
       ...list().map((x) => btn(x.title, () => { drop(x.id); closeLayer(); add(); })), btn('Keins, dann eben nicht', closeLayer, true));
@@ -412,6 +532,7 @@
     return b;
   }
   function shareButton(title, url) {
+    const kId = (/\/abs\/([^?#]+?)(?:v\d+)?(?:[?#]|$)/.exec(url) || [])[1];
     const BOX = 'M8.500 9.500H7.300A2.300 2.300 0 0 0 5 11.800v6.900A2.300 2.300 0 0 0 7.300 21h9.400A2.300 2.300 0 0 0 19 18.700v-6.900a2.300 2.300 0 0 0-2.300-2.300h-1.200';
     const ARROW = 'M12 14.500V2.800M8.300 6.400 12 2.700l3.700 3.700';
     const s = svgOf([BOX, ARROW]);
@@ -421,6 +542,7 @@
     const copy = () => navigator.clipboard?.writeText(url).then(copied, () => {});
     b.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation(); burst(b);
+      if (kId) kNote('teilen', { id: kId, title, channel: '' });
       if (typeof navigator.share !== 'function') { copy(); return; }
       navigator.share({ title, url }).catch((err) => { if (err?.name !== 'AbortError') copy(); });
     });
@@ -483,7 +605,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '2.4';
+  const VERSION = '2.5';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/arxiv';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const latest = () => getText(`${SOURCE}.meta.js?t=${Math.floor(Date.now() / 6e4)}`).then((t) => /@version\s+([\d.]+)/.exec(t)?.[1] || Promise.reject(new Error('leer')));
@@ -688,6 +810,7 @@
       el('p', { className: 'sog-count' }, verdicts().length ? `Gelernt aus ${verdicts().length} Daumen. Davon mehr: ${likes.filter((x) => x[1] > 0).slice(0, 6).map((x) => x[0]).join(', ') || 'noch unklar'}.` : 'Noch leer. Tipp bei Papern auf einen Daumen, dann lernt das Seminar mit.'),
       ...(verdicts().length ? [btn('Geschmack vergessen', (e) => { save('liking', []); model = null; e.currentTarget.remove(); })] : []),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : [el('p', {}, 'Noch leer.')]),
+      ...kompassSection(settings),
       ...nightSection(),
       ...lookSection(paintDark, { autoLabel: 'Wie das Gerät' }),
       el('h3', {}, ''), btn('Fertig', () => { closeLayer(); route(); }, true));
@@ -868,6 +991,17 @@
     go(u.pathname + u.search);
   }, true);
   window.addEventListener('popstate', () => route().catch(giveUp));
+  // Kompass: welche Paper du öffnest, wie lange du liest, wonach du suchst und welche PDFs du aufmachst
+  setInterval(() => {
+    const p = view.page === 'paper' ? papers.get(view.id) : null;
+    if (p?.abs) kRead({ id: p.id, title: p.title, channel: fieldOf(p.cat)[1] }, 120); else kReadDone();
+    if (view.page === 'search') kSearch(view.q);
+  }, 1000);
+  window.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href*="/pdf/"], a[href*="/html/"]');
+    const p = a && view.page === 'paper' ? papers.get(view.id) : null;
+    if (p) kNote('klick', { id: p.id, title: p.title, channel: fieldOf(p.cat)[1] });
+  }, true);
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const paintDark = () => { applyLook(); document.documentElement.toggleAttribute('data-sog-dark', darkWanted(dark.matches)); };
   dark.addEventListener?.('change', paintDark);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      2.5
+// @version      2.6
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
@@ -14,6 +14,8 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // @connect      hn.algolia.com
 // @connect      hacker-news.firebaseio.com
 // @run-at       document-start
@@ -101,7 +103,7 @@
 
   // ───────────── Speicher: fest in Tampermonkey, kurzlebiges im Browser ─────────────
   const KEY = 'hnSog.';
-  const DURABLE = new Set(['list', 'days', 'seen', 'edition', 'printed', 'jobcfg', 'look', 'night']);
+  const DURABLE = new Set(['list', 'days', 'seen', 'edition', 'printed', 'jobcfg', 'look', 'night', 'kompass', 'kq', 'kprof', 'kstate']);
   const hasGM = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const loadLocal = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } };
   // ───────────── Ruhezeit: die App fährt herunter, nur die Suche bleibt ─────────────
@@ -203,6 +205,120 @@
   const goHome = () => go('/');
 
   // ───────────── Bausteine ─────────────
+  // ───────────── Kompass: still mitlernen und das Profil mit den anderen Apps teilen ─────────────
+  // Verbunden wird über einen Link aus dem Kompass (…#lighthouse=…). Ohne Verbindung wird nichts gesammelt und nichts verschickt.
+  // Geschickt wird nur: Kennung, Titel, Quelle, Lesezeit, Daumen, Merkliste, Teilen und Suchbegriffe.
+  const KOMPASS_APP = 'hackernews';
+  const kompass = () => load('kompass', null);
+  (function kPair() {
+    const m = /[#&]lighthouse=([\w-]+)/.exec(location.hash || '');
+    if (!m) return;
+    try {
+      const x = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (x && /^https:\/\/script\.google\.com\//.test(x.u) && x.k) { save('kompass', { u: x.u, k: x.k }); save('kprof', null); sessionStorage.setItem(KEY + 'paired', '1'); }
+    } catch { /* kaputter Link */ }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* egal */ }
+  })();
+  const kq = () => load('kq', []);
+  function kNote(a, v, extra) {
+    if (!kompass() || !v || !v.id) return;
+    save('kq', [...kq(), { t: Date.now(), a, id: String(v.id), ti: v.title || '', q: v.channel || '', ...(extra || {}) }].slice(-400));
+  }
+  let kSending = false;
+  let kMemo = null;
+  function kSend(force) {
+    const c = kompass();
+    if (!c || kSending || typeof GM_xmlhttpRequest !== 'function') return;
+    const q = kq();
+    const prof = load('kprof', null);
+    if (!q.length && !force && prof && Date.now() - prof.got < 6 * 3600e3) return;
+    kSending = true;
+    const batch = q.slice(0, 200);
+    const done = (err) => { kSending = false; save('kstate', { at: Date.now(), err }); };
+    GM_xmlhttpRequest({
+      method: 'POST', url: c.u, timeout: 25000,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      data: JSON.stringify({ k: c.k, app: KOMPASS_APP, ev: batch }),
+      onload: (r) => {
+        let x = null;
+        try { x = JSON.parse(r.responseText); } catch { /* keine Antwort in JSON */ }
+        if (!x || !x.ok) { done(x?.error || (r.status === 200 ? 'freigabe' : String(r.status))); return; }
+        const sent = new Set(batch.map((e) => `${e.t}${e.a}${e.id}`));
+        save('kq', kq().filter((e) => !sent.has(`${e.t}${e.a}${e.id}`)));
+        if (x.profile) { save('kprof', { ...x.profile, got: Date.now() }); kMemo = null; }
+        done('');
+      },
+      onerror: () => done('netz'),
+      ontimeout: () => done('zeit'),
+    });
+  }
+  // Lesezeit: nur Sekunden, in denen die Seite sichtbar ist und du in den letzten anderthalb Minuten etwas getan hast
+  let kLast = Date.now();
+  for (const t of ['touchstart', 'pointerdown', 'keydown', 'wheel', 'scroll']) window.addEventListener(t, () => { kLast = Date.now(); }, { capture: true, passive: true });
+  let kReading = null;
+  function kRead(v, need) {
+    if (kReading && kReading.id === String(v?.id)) return;
+    kReadDone();
+    if (!kompass() || !v || !v.id) return;
+    kReading = { id: String(v.id), title: v.title || '', channel: v.channel || '', need: need || 180, sec: 0, depth: 0 };
+    kNote('öffnen', kReading);
+  }
+  function kReadDone() {
+    const r = kReading;
+    kReading = null;
+    if (!r || r.sec < 5) return;
+    kNote('lesen', r, { v: Math.round(Math.max(r.depth, Math.min(1, r.sec / r.need)) * 100) / 100, s: Math.round(r.sec) });
+  }
+  setInterval(() => {
+    if (!kReading || document.hidden || Date.now() - kLast > 90e3) return;
+    kReading.sec += 1;
+    const box = document.querySelector('.sog-room, .sog-read') || document.scrollingElement || document.documentElement;
+    const d = (box.scrollTop + box.clientHeight) / Math.max(1, box.scrollHeight);
+    if (box.scrollHeight > box.clientHeight * 1.5) kReading.depth = Math.max(kReading.depth, Math.min(1, d));
+  }, 1000);
+  let kLastSearch = '';
+  function kSearch(q) {
+    q = String(q || '').replace(/\s+/g, ' ').trim();
+    if (!q || q === kLastSearch) return;
+    kLastSearch = q;
+    kNote('suche', { id: 'suche:' + q.toLowerCase().slice(0, 70), title: q, channel: '' });
+  }
+  window.addEventListener('pagehide', () => { kReadDone(); kSend(false); }, true);
+  setInterval(() => kSend(false), 60e3);
+  setTimeout(() => kSend(false), 8000);
+  // Nach dem Verbinden einmal bestätigen, sobald die Seite steht
+  const kPairedTimer = setInterval(() => {
+    if (!document.body) return;
+    clearInterval(kPairedTimer);
+    if (!sessionStorage.getItem(KEY + 'paired')) return;
+    sessionStorage.removeItem(KEY + 'paired');
+    setTimeout(() => { openLayer(el('h2', {}, 'Mit dem Kompass verbunden'), el('p', {}, 'Ab jetzt lernt diese App still mit und bekommt dein Profil aus allen Apps zurück. Unter dem Zahnrad kannst du die Verbindung jederzeit trennen.'), btn('Fertig', closeLayer, true)); kSend(true); }, 1500);
+  }, 500);
+  // Das geteilte Profil, zwischen -1 und 1: Stichworte aus dem Titel und die Quelle
+  const kWords = (t) => [...new Set((String(t || '').match(/[\p{L}][\p{L}\d-]{3,}|\b[A-Z][A-Z\d]{2,}\b/gu) || []).map((x) => x.toLowerCase()))];
+  function kShared(v) {
+    if (kMemo === null) kMemo = load('kprof', null) || false;
+    const p = kMemo;
+    if (!p || !p.words || !v) return 0;
+    const ws = kWords(v.title).map((t) => p.words[t] || 0).filter(Boolean).sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3);
+    const w = ws.length ? ws.reduce((a, b) => a + b, 0) / Math.sqrt(ws.length) : 0;
+    const s = (p.sources || {})[`${KOMPASS_APP}:${String(v.channel || '').toLowerCase()}`] || 0;
+    return Math.max(-1, Math.min(1, 0.6 * w + 0.5 * s));
+  }
+  function kompassSection(again) {
+    const c = kompass();
+    if (!c) return [el('h3', {}, 'Kompass'), el('p', {}, 'Noch nicht verbunden. Öffne den Kompass und tipp dort auf diese App. Dann lernt sie still mit und teilt dein Profil mit den anderen Apps.')];
+    const st = load('kstate', null);
+    const p = load('kprof', null);
+    const hm = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const line = !st ? 'Verbunden, noch nichts geschickt' : st.err === 'freigabe' ? 'Verbunden, aber der Kompass ist noch nicht freigegeben. Öffne ihn einmal und erlaube den Zugriff.' : st.err ? `Verbunden, zuletzt nicht erreichbar (${st.err})` : `Verbunden, zuletzt ${hm(st.at)} Uhr`;
+    const n = p ? Object.keys(p.words || {}).length : 0;
+    return [el('h3', {}, 'Kompass'),
+      el('div', { className: 'sog-row' }, el('span', {}, line, el('small', {}, `${kq().length} warten aufs Senden${p ? `, Profil mit ${n} ${n === 1 ? 'Stichwort' : 'Stichworten'}` : ''}`))),
+      el('a', { className: 'sog-alt', href: `${c.u}?k=${encodeURIComponent(c.k)}`, target: '_blank', rel: 'noopener' }, 'Kompass öffnen', el('small', {}, 'Deine Karte der Interessen')),
+      btn(['Trennen', el('small', {}, 'Nichts mehr senden, Profil hier vergessen')], () => { save('kompass', null); save('kq', []); save('kprof', null); kMemo = null; again?.(); })];
+  }
+
   function el(tag, props = {}, ...kids) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -297,15 +413,17 @@
     if (isCurrent(edition())) return;
     const r = await getJSON(`${ALGOLIA}/search?tags=front_page&hitsPerPage=60`);
     const old = new Set(load('printed', []));
-    const all = (r.hits || []).map((h) => ({ ...story(h), pts: h.points || 0 })).filter((v) => v.title).sort((a, b) => b.pts - a.pts);
+    // Punkte von Hacker News, gewichtet mit deinem Profil aus dem Kompass
+    const all = (r.hits || []).map((h) => ({ ...story(h), pts: h.points || 0 })).filter((v) => v.title).map((v) => ({ ...v, fit: v.pts * (1 + 0.7 * kShared({ title: v.title, channel: v.domain })) })).sort((a, b) => b.fit - a.fit);
     // Zuerst Neues. Reicht das nicht, füllen ungelesene Geschichten aus früheren Ausgaben auf.
     const read = seen();
     const items = [...all.filter((v) => !old.has(v.id)), ...all.filter((v) => old.has(v.id) && !read.has(v.id))]
-      .slice(0, EDITION_SIZE).map(({ pts, ...v }) => v);
+      .slice(0, EDITION_SIZE).map(({ pts, fit, ...v }) => v);
     if (!items.length) throw new Error('leer');
     const s = slotNow();
     save('edition', { key: s.key, name: s.name, no: (edition()?.no || 0) + 1, items });
     save('printed', [...old, ...items.map((v) => v.id)].slice(-600));
+    for (const v of items) kNote('zeigen', { id: v.id, title: v.title, channel: v.domain });
   }
   const seen = () => new Set(load('seen', []));
   const markSeen = (id) => { const all = load('seen', []); if (!all.includes(id)) save('seen', [...all, id].slice(-2000)); };
@@ -333,7 +451,7 @@
   const drop = (id) => save('list', list().filter((x) => x.id !== id));
   function toggleList(v, then) {
     if (onList(v.id)) { drop(v.id); then?.(); updateBar(); return; }
-    const add = () => { save('list', [...list(), { id: v.id, title: v.title, url: v.url, domain: v.domain, by: v.by, at: v.at, kept: Date.now() }]); then?.(); updateBar(); };
+    const add = () => { save('list', [...list(), { id: v.id, title: v.title, url: v.url, domain: v.domain, by: v.by, at: v.at, kept: Date.now() }]); kNote('merken', { id: v.id, title: v.title, channel: v.domain }); then?.(); updateBar(); };
     if (list().length < LIST_MAX) { add(); return; }
     openLayer(el('h2', {}, 'Deine Merkliste ist voll.'), el('p', {}, 'Welche Geschichte soll dafür raus?'),
       ...list().map((x) => btn([x.title, el('small', {}, x.domain || 'Text')], () => { drop(x.id); closeLayer(); add(); })), btn('Keine, dann eben nicht', closeLayer, true));
@@ -348,6 +466,7 @@
   }
   // Teilen: das gewohnte iPhone-Symbol, ruft navigator.share direkt im Tipp auf, sonst Link kopieren
   function shareButton(title, url) {
+    const kId = (/[?&]id=(\d+)/.exec(url) || [])[1];
     const BOX = 'M8.500 9.500H7.300A2.300 2.300 0 0 0 5 11.800v6.900A2.300 2.300 0 0 0 7.300 21h9.400A2.300 2.300 0 0 0 19 18.700v-6.900a2.300 2.300 0 0 0-2.300-2.300h-1.200';
     const ARROW = 'M12 14.500V2.800M8.300 6.400 12 2.700l3.700 3.700';
     const s = svgOf([BOX, ARROW]);
@@ -357,6 +476,7 @@
     const copy = () => navigator.clipboard?.writeText(url).then(copied, () => {});
     b.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation(); burst(b);
+      if (kId) kNote('teilen', { id: kId, title, channel: '' });
       if (typeof navigator.share !== 'function') { copy(); return; }
       navigator.share({ title, url }).catch((err) => { if (err?.name !== 'AbortError') copy(); });
     });
@@ -375,7 +495,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '2.5';
+  const VERSION = '2.6';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -570,6 +690,7 @@
     openLayer(el('h2', {}, 'Einstellungen'), freshButton(),
       el('h3', {}, 'Heute'), el('p', {}, `Du warst heute ${mins(today)} hier.`),
       el('h3', {}, `Merkliste, ${list().length} von ${LIST_MAX}`), ...(marked.length ? marked : [el('p', {}, 'Noch leer.')]),
+      ...kompassSection(settings),
       ...nightSection(),
       ...lookSection(null, { autoLabel: 'Terminal' }),
       el('h3', {}, ''), btn('Fertig', () => { closeLayer(); render(); }, true));
@@ -806,6 +927,17 @@
     }
   }
 
+  // Kompass: was du öffnest, wie lange du liest, wonach du suchst und welche Artikel du anklickst
+  setInterval(() => {
+    const t = view.page === 'item' ? items.get(view.id) : null;
+    if (t) { const v = story(t); kRead({ id: v.id, title: v.title, channel: v.domain }, Math.min(600, 60 + total(t) * 4)); } else kReadDone();
+    if (view.page === 'search') kSearch(view.q);
+  }, 1000);
+  window.addEventListener('click', (e) => {
+    const a = e.target.closest?.('.sog-ui a[href][target="_blank"]');
+    const t = a && view.page === 'item' ? items.get(view.id) : null;
+    if (t) { const v = story(t); kNote('klick', { id: v.id, title: v.title, channel: v.domain }); }
+  }, true);
   // Zeit zählt nur, solange die Seite vorne liegt
   setInterval(() => {
     if (document.hidden || view.page === 'original') return;
