@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wikipedia ohne Sog
 // @namespace    julian.wikipedia.ohne-sog
-// @version      2.14
+// @version      2.15
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -885,6 +885,66 @@
     const s = (p.sources || {})[`${KOMPASS_APP}:${String(v.channel || '').toLowerCase()}`] || 0;
     return Math.max(-1, Math.min(1, 0.6 * w + 0.5 * s));
   }
+  // Daumen in allen Apps gleich: klein an jeder Karte, groß und beschriftet am Ende eines Beitrags.
+  // Apps mit eigenem Geschmack geben ihr rate/rated mit, die anderen merken sich die Daumen hier.
+  const kLiked = () => load('kliking', {}) || {};
+  const kRated = (id) => kLiked()[String(id)] || 0;
+  function kRate(v, r) {
+    const m = kLiked();
+    if (r) m[String(v.id)] = r; else delete m[String(v.id)];
+    const keys = Object.keys(m);
+    if (keys.length > 800) delete m[keys[0]];
+    save('kliking', m);
+    kNote('daumen', v, { v: r });
+  }
+  const K_UP = 'M7 10.5V20H4.6A1.6 1.6 0 0 1 3 18.4v-6.3A1.6 1.6 0 0 1 4.6 10.5zM7 10.5l3.5-7a2 2 0 0 1 3.6 1.4l-.7 3.6h5a2 2 0 0 1 2 2.4l-1.3 7A2.4 2.4 0 0 1 16.7 20H7';
+  function kThumb(r) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', K_UP);
+    if (r < 0) p.setAttribute('transform', 'rotate(180 12 12)');
+    s.append(p);
+    return s;
+  }
+  function kThumbs(v, big, opts = {}) {
+    const rate = opts.rate || kRate;
+    const rated = opts.rated || kRated;
+    const box = el('span', { className: big ? 'sog-kverdict' : 'sog-kthumbs', role: 'group', 'aria-label': 'War das interessant?' });
+    const b = [1, -1].map((r) => {
+      const x = el('button', { type: 'button', 'aria-label': `${r > 0 ? 'Interessant' : 'Nicht so interessant'}: ${v.title || ''}` }, kThumb(r), ...(big ? [r > 0 ? 'Interessant' : 'Nicht so'] : []));
+      x.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); rate(v, rated(v.id) === r ? 0 : r); paint(); opts.after?.(rated(v.id)); });
+      return x;
+    });
+    const paint = () => { const now = rated(v.id); b.forEach((x, i) => x.setAttribute('aria-pressed', String(now === [1, -1][i]))); };
+    paint();
+    box.append(...b);
+    return box;
+  }
+  const kAsk = (v, opts, question) => el('div', { className: 'sog-kask' }, el('p', {}, question || 'War das interessant?'), kThumbs(v, true, opts));
+  const K_CSS = `
+  .sog-kthumbs{display:inline-flex!important;flex:none!important;align-items:center;margin:0 2px}
+  .sog-ui .sog-kthumbs button{width:42px!important;min-width:0!important;min-height:44px!important;padding:0!important;margin:0!important;display:flex!important;align-items:center;justify-content:center;background:none!important;border:0!important;box-shadow:none!important;color:var(--sog-soft)!important}
+  .sog-ui .sog-kthumbs button[aria-pressed="true"]{color:var(--sog-link,var(--sog-accent,var(--sog-ink)))!important}
+  .sog-kthumbs svg,.sog-kverdict svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s cubic-bezier(.3,1.8,.5,1)}
+  :is(.sog-kthumbs,.sog-kverdict) button[aria-pressed="true"] svg{fill:currentColor;fill-opacity:.22;transform:scale(1.12)}
+  .sog-kask{margin:26px 0!important;padding:0!important;background:none!important;box-shadow:none!important;display:block!important}
+  .sog-ui .sog-kask > p{margin:0 0 12px!important;font-size:19px!important;font-weight:600!important;color:var(--sog-ink)!important;text-align:left!important}
+  .sog-kverdict{display:grid!important;grid-template-columns:1fr 1fr;gap:10px}
+  .sog-ui .sog-kverdict button{min-height:56px!important;margin:0!important;border:0!important;border-radius:28px!important;display:flex!important;align-items:center;justify-content:center;gap:9px;font-size:17px!important;font-weight:600!important;background:transparent!important;color:var(--sog-ink)!important;box-shadow:inset 0 0 0 1.5px var(--sog-line,currentColor)!important;width:auto!important}
+  .sog-ui .sog-kverdict button[aria-pressed="true"]{background:var(--sog-ink)!important;color:var(--sog-paper)!important;box-shadow:none!important}
+  @media (max-width:360px){.sog-ui .sog-kthumbs button{width:34px!important}}
+  @media (prefers-reduced-motion:reduce){.sog-kthumbs svg,.sog-kverdict svg{transition:none}}`;
+  const kCssTimer = setInterval(() => {
+    if (!document.head && !document.documentElement) return;
+    clearInterval(kCssTimer);
+    const s = document.createElement('style');
+    s.id = 'sog-kcss';
+    s.textContent = K_CSS;
+    (document.head || document.documentElement).append(s);
+  }, 50);
   function kompassSection(again) {
     const c = kompass();
     if (!c) return [el('h3', {}, 'Kompass'), el('p', {}, 'Noch nicht verbunden. Öffne den Kompass und tipp dort auf diese App. Dann lernt sie still mit und teilt dein Profil mit den anderen Apps.')];
@@ -1209,6 +1269,7 @@
       ...(a.facts ? [part('Steckbrief', a.facts, false, '')] : []),
       ...parts,
       ...(parts.length > 1 && !short ? [all] : []),
+      kAsk({ id: a.t, title: a.t }),
       btn('Fertig gelesen', endCard, true),
       btn('Originalseite mit allen Belegen', goOriginal),
       el('p', { className: 'sog-credit' }, 'Text: Wikipedia, ', el('a', { href: `/w/index.php?title=${encodeURIComponent(a.t)}&action=history`, 'data-out': '' }, 'Autoren'), ', Lizenz ', el('a', { href: 'https://creativecommons.org/licenses/by-sa/4.0/deed.de', 'data-out': '', target: '_blank', rel: 'noopener noreferrer' }, 'CC BY-SA 4.0'), '. Gekürzte Darstellung.')];
@@ -1521,7 +1582,7 @@
     const down = () => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M12 5v14M5.500 12.500 12 19l6.500-6.500'); e.append(p); return e; };
     const has = m && (m.facts.length || m.text || m.parts.length);
     const box = has ? el('div', { className: 'sog-more' }) : null;
-    const row = el('div', { className: 'sog-acts' }, readButton(v), ...(box ? [el('button', { type: 'button', className: 'sog-go sog-down', 'data-read': 'true', 'aria-label': `Überblick zu ${v.t}`, onclick: () => box.scrollIntoView({ behavior: calmMotion.matches ? 'auto' : 'smooth', block: 'start' }) }, 'Überblick', down())] : []), shareButton(v.t, `https://${LANG}.wikipedia.org` + wikiPath(v.t)), saveButton(v.t));
+    const row = el('div', { className: 'sog-acts' }, readButton(v), kThumbs({ id: v.t, title: v.t }, false), ...(box ? [el('button', { type: 'button', className: 'sog-go sog-down', 'data-read': 'true', 'aria-label': `Überblick zu ${v.t}`, onclick: () => box.scrollIntoView({ behavior: calmMotion.matches ? 'auto' : 'smooth', block: 'start' }) }, 'Überblick', down())] : []), shareButton(v.t, `https://${LANG}.wikipedia.org` + wikiPath(v.t)), saveButton(v.t));
     if (!box) return [row];
     const fig = m.fig && picture(m.fig.img) ? el('figure', {}, el('img', { src: picture(m.fig.img), alt: '', loading: 'lazy' }), el('figcaption', {}, m.fig.cap)) : null;
     fig?.querySelector('img').addEventListener('error', () => fig.remove());
@@ -1721,7 +1782,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '2.14';
+  const VERSION = '2.15';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/wikipedia';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

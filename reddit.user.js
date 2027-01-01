@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit ohne Sog
 // @namespace    julian.reddit.ohne-sog
-// @version      5.14
+// @version      5.15
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -2220,7 +2220,7 @@
       el('span', { className: 'sog-t' }, v.title),
       ...(v.snippet && v.type === 'text' ? [el('span', { className: 'sog-x' }, v.snippet)] : []));
     a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(v, direct); });
-    const foot = el('div', { className: 'sog-foot' }, el('span', {}, what(v)), shareButton(v.title, 'https://www.reddit.com' + postUrl(v)),
+    const foot = el('div', { className: 'sog-foot' }, el('span', {}, what(v)), thumbs(v, false), shareButton(v.title, 'https://www.reddit.com' + postUrl(v)),
       saveButton(v, (paint) => toggleList(v, view.page === 'home' ? undefined : paint)));
     return el('article', { className: 'sog-news', 'data-kind': kind || '' }, a, foot);
   }
@@ -2421,7 +2421,7 @@
   }
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '5.14';
+  const VERSION = '5.15';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/reddit';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
