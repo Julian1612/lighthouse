@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.10
+// @version      2.11
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -15,6 +15,7 @@
 // @grant        GM_xmlhttpRequest
 // @connect      raw.githubusercontent.com
 // @connect      www.youtube.com
+// @connect      m.youtube.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -1336,7 +1337,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.10";
+  var VERSION = "2.11";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1545,21 +1546,38 @@ ${link(e.href)}`.trim() }).toString();
     const unit = /^mo/.test(u) ? 30 : /^y/.test(u) ? 365 : /^w/.test(u) ? 7 : /^d/.test(u) ? 1 : /^h/.test(u) ? 1 / 24 : 0;
     return { min: n * unit, max: (n + 1) * Math.max(unit, 1 / 24) };
   }
-  function hlParse(html) {
-    const m = /ytInitialData"?\]?\s*=\s*(\{.+?\});\s*(?:var |window|<\/script>)/s.exec(html);
-    if (!m) throw new Error("keine Liste");
+  var hlText = (t) => (t?.runs || []).map((r) => r.text).join("") || t?.simpleText || "";
+  var hlViews = (t) => {
+    const m = /([\d.,]+)\s*([KMB])?/i.exec(String(t || "").replace(/,(?=\d{3})/g, ""));
+    return m ? Number(m[1].replace(",", ".")) * ({ k: 1e3, m: 1e6, b: 1e9 }[String(m[2] || "").toLowerCase()] || 1) : 0;
+  };
+  // Nimmt die Antwort der Suchschnittstelle (JSON) oder eine Suchseite, am Computer wie am Handy (dort als Zeichenkette verpackt)
+  function hlParse(data) {
+    let root = typeof data === "object" ? data : null;
+    if (!root) {
+      const text = String(data || "");
+      if (/^\s*\{/.test(text)) root = JSON.parse(text);
+      else {
+        const obj = /ytInitialData"?\]?\s*=\s*(\{.+?\});\s*(?:var |window|<\/script>)/s.exec(text);
+        const str = obj ? null : /ytInitialData\s*=\s*'((?:[^'\\]|\\.)*)'/s.exec(text);
+        if (obj) root = JSON.parse(obj[1]);
+        else if (str) root = JSON.parse(str[1].replace(/\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\(.)/g, (m, x, u, c) => x ? String.fromCharCode(parseInt(x, 16)) : u ? String.fromCharCode(parseInt(u, 16)) : c));
+        else throw new Error("keine Liste");
+      }
+    }
     const out = [];
     const walk = (o) => {
       if (!o || typeof o !== "object" || out.length > 40) return;
-      if (o.videoRenderer) {
-        const v = o.videoRenderer;
-        const title = (v.title?.runs || []).map((r) => r.text).join("") || v.title?.simpleText || "";
-        if (v.videoId && title && v.lengthText) out.push({ id: v.videoId, title, channel: v.ownerText?.runs?.[0]?.text || "", len: hlSecs(v.lengthText.simpleText), age: hlAge(v.publishedTimeText?.simpleText), views: Number(String(v.viewCountText?.simpleText || "").replace(/\D/g, "")) || 0 });
+      const v = o.videoRenderer || o.videoWithContextRenderer;
+      if (v) {
+        const title = hlText(v.title) || hlText(v.headline);
+        const len = hlText(v.lengthText);
+        if (v.videoId && title && len) out.push({ id: v.videoId, title, channel: hlText(v.ownerText) || hlText(v.shortBylineText) || hlText(v.longBylineText), len: hlSecs(len), age: hlAge(hlText(v.publishedTimeText)), views: hlViews(hlText(v.viewCountText) || hlText(v.shortViewCountText)) });
         return;
       }
       for (const k in o) walk(o[k]);
     };
-    walk(JSON.parse(m[1]));
+    walk(root);
     return out;
   }
   function hlPick(list, race) {
@@ -1622,21 +1640,32 @@ ${link(e.href)}`.trim() }).toString();
     return [...new Set([`${own} ${r.women ? "women " : ""}${r.year} highlights`, who, place ? `${place} cyclocross ${r.women ? "women " : ""}highlights ${r.year}` : "", hlQuery(r)].filter(Boolean))];
   };
   var hlQuery = (r) => [HL_ALIAS[r.slug]?.[0] || HL_ALIAS[hlBase(r.slug)]?.[0] || hlBase(r.slug).replace(/-/g, " "), r.women && !/femmes|femenina|women/.test(r.slug) ? "women" : "", String(r.year), r.stage === "prologue" ? "prologue" : r.stage ? `stage ${r.stage}` : "", "highlights"].filter(Boolean).join(" ");
-  function hlFetch(q, anon) {
+  var HL_DESK = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+  function hlAsk(o) {
     return new Promise((ok, no) => {
       if (typeof GM_xmlhttpRequest !== "function") {
         no(new Error("ohne"));
         return;
       }
       const bad = () => no(new Error("netz"));
-      GM_xmlhttpRequest({ method: "GET", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=en&gl=GB&persist_hl=1&persist_gl=1`, anonymous: anon, cookie: "SOCS=CAI; PREF=hl=en&gl=GB", headers: { "Accept-Language": "en-GB,en;q=0.9" }, timeout: 15e3, onerror: bad, ontimeout: bad, onload: (r) => {
+      GM_xmlhttpRequest({ timeout: 15e3, ...o, onerror: bad, ontimeout: bad, onload: (r) => {
         try {
-          ok(hlParse(r.responseText || ""));
+          if (r.status && r.status >= 400) throw new Error(`status ${r.status}`);
+          const list = hlParse(r.responseText || "");
+          if (!list.length) throw new Error("leer");
+          ok(list);
         } catch (e) {
           no(e);
         }
       } });
     });
+  }
+  // Erst YouTubes eigene Suchschnittstelle (liefert reine Daten, egal auf welchem Gerät, ohne Zustimmungsseite),
+  // sonst die Suchseite in der Computer-Fassung. Beides ohne eigene Cookies, damit nichts im eigenen YouTube-Verlauf landet.
+  function hlFetch(q) {
+    const api = () => hlAsk({ method: "POST", url: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false", anonymous: true, headers: { "Content-Type": "application/json" }, data: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: "2.20250101.00.00", hl: "en", gl: "GB" } }, query: q }) });
+    const page = (anon) => hlAsk({ method: "GET", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=en&gl=GB&persist_hl=1&persist_gl=1`, anonymous: anon, cookie: "SOCS=CAI; PREF=hl=en&gl=GB", headers: { "Accept-Language": "en-GB,en;q=0.9", "User-Agent": HL_DESK } });
+    return api().catch(() => page(true)).catch(() => page(false));
   }
   async function hlGet(race) {
     const all = load("hl", {});
@@ -1648,7 +1677,7 @@ ${link(e.href)}`.trim() }).toString();
     const found = [];
     let ok = 0;
     for (const q of hlQueries(race)) {
-      const got = await hlFetch(q, true).catch(() => hlFetch(q, false)).catch(() => null);
+      const got = await hlFetch(q).catch(() => null);
       if (!got) continue;
       ok++;
       for (const v of got) if (!found.some((x) => x.id === v.id)) found.push(v);
