@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.10
+// @version      6.11
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -2667,7 +2667,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '6.10';
+  const VERSION = '6.11';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2847,6 +2847,44 @@
     if (!fullBtn) fullBtn = el('button', { type: 'button', className: 'sog-ui sog-full', 'aria-label': 'Vollbild', onclick: bigScreen }, fullIcon(), el('span', {}, 'Vollbild'));
     if (!fullBtn.isConnected) document.documentElement.append(fullBtn);
   }
+  // Stammsender auf der Videoseite: von selbst abspielen, Werbung überspringen, am Ende zurück zur Senderübersicht
+  const STAMM_BACK_MS = 6000; // so lange steht „Fertig“, dann geht es von selbst zurück
+  const SKIP_BUTTONS = '.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-slot button,button[id^="skip-button"]';
+  let autoFor = '';
+  let adMuted = false;
+  let playBtn = null;
+  function showPlay(on) {
+    if (!playBtn) playBtn = el('button', { type: 'button', className: 'sog-ui sog-playnow', onclick: () => { showPlay(false); bigScreen(); } }, playMark(), el('span', {}, 'Abspielen'));
+    if (on && !playBtn.isConnected) document.documentElement.append(playBtn);
+    if (!on && playBtn.isConnected) playBtn.remove();
+  }
+  function skipAd(v) {
+    for (const b of document.querySelectorAll(SKIP_BUTTONS)) { try { b.click(); } catch { /* egal */ } }
+    if (!v.muted) { v.muted = true; adMuted = true; }
+    if (isFinite(v.duration) && v.duration > 1 && v.currentTime < v.duration - 0.3) { try { v.currentTime = v.duration - 0.1; } catch { /* egal */ } }
+  }
+  function theater() {
+    if (document.querySelector('ytd-watch-flexy:not([theater])')) document.querySelector('.ytp-size-button')?.click();
+  }
+  function stammWatch() {
+    const v = mainVideo();
+    const id = watchId();
+    if (!v || !id) return;
+    if (isAd(v)) { skipAd(v); return; }
+    if (adMuted) { v.muted = false; adMuted = false; }
+    if (!v.paused) { showPlay(false); return; }
+    if (autoFor === id || v.readyState < 1) return;
+    autoFor = id;
+    theater();
+    v.play().then(() => showPlay(false)).catch(() => showPlay(true));
+  }
+  function stammEnd() {
+    stopVideo();
+    showPlay(false);
+    const id = watchId();
+    openLayer(el('h2', {}, 'Fertig.'), el('p', {}, 'Gleich geht es zurück zur Senderübersicht.'), btn('Zurück zur Senderübersicht', goHome, true));
+    setTimeout(() => { if (watchId() === id) goHome(); }, STAMM_BACK_MS);
+  }
   const STAMM_CSS = `
   .sog-stamm-date{margin:0 0 2px!important;font-size:18px!important;color:var(--sog-soft)!important}
   .sog-stamm-left{font-size:19px!important;font-weight:600}
@@ -2884,6 +2922,17 @@
   html[data-sog-stamm][data-sog-page="watch"] ytm-app :is(#movie_player,.html5-video-player,.html5-video-container){width:100%!important;height:100%!important}
   html[data-sog-stamm][data-sog-page="watch"] ytm-app video.html5-main-video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important}
   html[data-sog-stamm] :is(#movie_player,.html5-video-player):fullscreen{width:100vw!important;height:100vh!important}
+  /* Stammsender: oben nichts außer dem Video (kein Mikrofon, keine Glocke, kein Profilbild), rechts keine Werbung, keine Vorschläge */
+  html[data-sog-stamm] :is(#masthead-container,ytd-masthead,ytm-mobile-topbar-renderer,.mobile-topbar-header){display:none!important}
+  html[data-sog-stamm] ytd-page-manager{margin-top:0!important}
+  html[data-sog-stamm] ytm-app{padding-top:0!important}
+  html[data-sog-stamm][data-sog-page="watch"] :is(#secondary,#player-ads,#panels,ytd-ad-slot-renderer,ytd-companion-slot-renderer,ytd-action-companion-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-engagement-panel-section-list-renderer[target-id*="ads"],ytm-companion-ad-renderer,ytm-promoted-sparkles-web-renderer,ad-slot-renderer,.ytp-ad-overlay-container){display:none!important}
+  html[data-sog-stamm][data-sog-page="watch"] ytd-watch-flexy #primary{max-width:none!important}
+  html[data-sog-stamm][data-sog-page="watch"] ytd-watch-flexy[theater] :is(#full-bleed-container,#player-full-bleed-container){height:min(calc(100dvh - 150px),56.25vw)!important;max-height:none!important;min-height:0!important}
+  html[data-sog-stamm][data-sog-page="watch"] .sog-ui.sog-playnow{display:flex;flex-direction:column;align-items:center;gap:10px;position:fixed;z-index:2147483000;left:50%;top:40%;transform:translate(-50%,-50%);
+    padding:26px 40px;border:0;border-radius:32px;background:var(--sog-ink);color:var(--sog-paper);font:700 24px system-ui,-apple-system,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.3)}
+  .sog-playnow svg{width:56px;height:56px;fill:currentColor}
+  .sog-ui.sog-playnow{display:none}
   .sog-layer .sog-main small{color:inherit!important;opacity:.85}
   .sog-layer select{width:100%;min-height:48px;margin:6px 0;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
   .sog-layer form.sog-row input{flex:1;min-width:0;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
@@ -3307,7 +3356,7 @@
       save('seen', [...load('seen', []).filter((x) => x !== id), id].slice(-1500));
       if (onList(id)) drop(id); // gesehen, also runter von der Merkliste
     }
-    endCard();
+    if (stamm().on) stammEnd(); else endCard();
   }
   window.addEventListener('timeupdate', (e) => {
     const v = e.target;
@@ -3350,6 +3399,7 @@
     updateLight();
     if (layer) return;
     if (stamm().on && stammLeft() <= 0) { stammStop(); return; }
+    if (stamm().on && isWatch()) stammWatch();
     const v = mainVideo();
     const playing = isWatch() && v && !v.paused;
     if (playing) {
@@ -3380,6 +3430,7 @@
     document.documentElement.dataset.sogPage = pageName();
     applyStamm();
     (document.head || document.documentElement).append(el('style', { id: 'sog-style' }, CSS + STAMM_CSS + LOOK_CSS));
+    if (stamm().on) { try { document.cookie = 'wide=1; domain=.youtube.com; path=/; max-age=31536000; secure'; } catch { /* egal */ } }
     new MutationObserver(sweepSoon).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     setInterval(tick, 1000);
     setInterval(() => sendKompass(false), 60e3);
