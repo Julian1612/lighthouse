@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.9
+// @version      2.10
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -699,6 +699,7 @@ html[data-vl=ready] body>*:not(#vl):not(.vl-sheet):not(.vl-bar){display:none!imp
 .v-hl-open b{font-size:17px;line-height:1.3}
 #vl .v-hl-yt{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:4px 0 10px;color:var(--ink);font-weight:650;text-decoration:underline;text-underline-offset:3px}
 #vl .v-hl-open .v-hl-yt{margin:0 0 6px}
+.v-hl-warn{font-size:13px!important;font-style:italic}
 .v-hl-note{margin:0!important;color:var(--mute);font-size:17px;line-height:1.45}
 .v-fresh:empty{display:none}.v-fresh{padding:18px 20px 0;max-width:760px;margin:0 auto}.v-fresh button{display:block;width:100%;text-align:left;font:inherit;background:#ffd21f;color:#101418;border:0;border-radius:18px;padding:16px 20px;min-height:64px}.v-fresh b{display:block;font-size:19px}.v-fresh span{display:block;font-size:16px}
 .v-say{color:var(--mute);margin:-6px 0 18px!important;max-width:34em;text-wrap:pretty}
@@ -1335,7 +1336,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.9";
+  var VERSION = "2.10";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1517,10 +1518,24 @@ ${link(e.href)}`.trim() }).toString();
     "paris-nice": ["paris nice"], "strade-bianche": ["strade bianche"], "amstel-gold-race": ["amstel gold race", "amstel"], "gent-wevelgem": ["gent wevelgem", "ghent wevelgem"],
     "tour-de-suisse": ["tour de suisse", "tour of switzerland"], "giro-d-italia-women": ["giro d italia women", "giro women"], "la-vuelta-femenina": ["vuelta femenina"]
   };
-  var HL_GOOD = [[/^tnt sports cycling$/i, 6], [/^(tour de france|giro d.?italia|la vuelta|paris-?roubaix|flanders classics|uae tour)$/i, 5], [/^flobikes$/i, 4], [/^eurosport$/i, 5], [/^gcn racing$/i, 4], [/^(velon|uci|sbs sport|nbc sports|peacock)$/i, 3], [/^lanterne rouge$/i, 1]];
+  var HL_GOOD = [[/^tnt sports( cycling)?$/i, 6], [/^(x.?o badkamers trofee|golazo group|superprestige|exact cross|uci and flanders classics|uci cyclo-?cross)$/i, 4], [/^(tour de france|giro d.?italia|la vuelta|paris-?roubaix|flanders classics|uae tour)$/i, 5], [/^flobikes$/i, 4], [/^eurosport$/i, 5], [/^gcn racing$/i, 4], [/^(velon|uci|sbs sport|nbc sports|peacock)$/i, 3], [/^lanterne rouge$/i, 1]];
   var HL_FOREIGN = /eurosport\s+\S|sportschau|sporza|\bnos\b|\brai\b|rtve|france ?tv|rtbf|\btv ?2\b|\bdr ?sport|sport1|\bzdf|\bard\b|teledeporte|l.?[eé]quipe|gazzetta|marca|servus|\borf\b|\bsrf\b|\brts\b|\bvtm\b|\bgol\b|\bdazn (es|it|de)|cyclism.?actu|corriere/i;
-  var HL_FOREIGN_T = /zusammenfassung|h[öo]e?hepunkte|\betappe\b|\bdeutsch\b|samenvatting|\brit\b|sintesi|\btappa\b|resumen|\betapa\b|r[ée]sum[ée]|[ée]tape|finale der|skr[óo]t|sammendrag|sammanfattning|\bclassement\b|\bvainqueur\b|\bganador\b|\bvincitore\b|\bsieg\b|\bgara\b|\buomini\b|ciclismo|\bconquista\b|\bvittoria\b|\bla sua\b|\bcarrera\b|\bcourse\b|\bhommes\b|\bvictoire\b|\bmagnifique\b|\bherren\b|\bradsport\b|\brennen\b|\bund\b|\bwint\b|\bwinnaar\b|\bkoers\b|\bgerman\b|\bitaliano\b|\bfran[cç]ais\b|\bespa[nñ]ol\b|\bultimi\b|\bmaschile\b|\bfemminile\b|prestazione|sensazional|\btrionf|\bvince\b|\bimpresa\b|\bcorsa\b|spettacol|incredibil|\bdella\b|\bnel\b|\bultimos\b|últimos|incre[íi]ble|\bgana\b|\btriunfo\b|incroyable|\bderniers?\b|arriv[ée]e|\bletzten?\b|\blaatste\b/i;
-  var hlFlat = (s) => ` ${String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  var HL_FOREIGN_T = /zusammenfassung|h[öo]e?hepunkte|\betappe\b|\bdeutsch\b|samenvatting|\brit\b|sintesi|\btappa\b|resumen|\betapa\b|r[ée]sum[ée]|[ée]tape|finale der|skr[óo]t|sammendrag|sammanfattning|\bclassement\b|\bvainqueur\b|\bganador\b|\bvincitore\b|\bsieg\b|\bgara\b|\buomini\b|ciclismo|\bconquista\b|\bvittoria\b|\bla sua\b|\bcarrera\b|\bcourse\b|\bhommes\b|\bvictoire\b|\bmagnifique\b|\bherren\b|\bradsport\b|\brennen\b|\bund\b|\bwint\b|\bwinnaar\b|\bkoers\b|\bgerman\b|\bitaliano\b|\bfran[cç]ais\b|\bespa[nñ]ol\b|\bultimi\b|\bmaschile\b|\bfemminile\b|prestazione|sensazional|\btrionf|\bvince\b|\bimpresa\b|\bcorsa\b|spettacol|incredibil|\bdella\b|\bnel\b|\bultimos\b|últimos|incre[íi]ble|\bgana\b|\btriunfo\b|incroyable|\bderniers?\b|arriv[ée]e|\bletzten?\b|\blaatste\b|\bhumilla\b|\btras\b|exhibici[óo]n|\bveldrijden\b|\bveldrit\b|\bvan start\b|\bop\b|\bde\s+onemanshow\b|comment[ée]/i;
+  var HL_CX_PLACE = { "gp sven nys": "baal", azencross: "loenhout", koppenbergcross: "oudenaarde", duinencross: "koksijde", "hofstade plage cross": "hofstade", "urban cross": "kortrijk", krawatencross: "lille", scheldecross: "antwerpen", flandriencross: "hamme", jaarmarktcross: "niel", kasteelcross: "zonnebeke", "vlaamse aardbeiencross": "hulst", "grote prijs rouwmoer": "essen", "cyclo cross de la citadelle": "namur", citadelcross: "namur", "zilvermeercross": "mol", "waaslandcross": "sint niklaas", "polderscross": "kruibeke", "noordzeecross": "middelkerke", "sylvestercross": "soudal", "cross van diegem": "diegem", "nacht van woerden": "woerden", "brussels universities cyclocross": "brussel" };
+  var HL_SERIES = / (x2o|x 2 o|badkamers|trofee|trophy|telenet|superprestige|exact|cross|cyclocross|cyclo|veldrit|uci|world|cup|worldcup|wereldbeker|c1|c2|cdm|gp|grand|prix|grote|prijs|we|me|men|women|elite) /g;
+  var hlCx = (slug) => /cross|cyclo|x2o|x²o|superprestige|veldrit|wereldbeker/.test(slug);
+  // Woran man genau dieses Rennen im Titel erkennt: bei Querfeldein der Eigenname (ohne Serie) und der Ort
+  function hlNames(race) {
+    const base = hlBase(race.slug), all = [...HL_ALIAS[race.slug] || [], ...HL_ALIAS[base] || []];
+    const full = hlFlat(base).trim();
+    if (!race.cx) return [...all, hlFlat(race.slug).trim(), full];
+    const own = ` ${full} `.replace(HL_SERIES, " ").replace(HL_SERIES, " ").trim().replace(/\s+/g, " ");
+    const out = [...all];
+    if (own.length >= 4) out.push(own);
+    for (const [k, v] of Object.entries(HL_CX_PLACE)) if (` ${full} `.includes(` ${k} `)) out.push(k, v);
+    return [...new Set(out)];
+  }
+  var hlFlat = (s) => ` ${String(s).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
   var hlBase = (slug) => slug.replace(/-(we|me|donne|women|femmes|feminas?|femenina)$/, "");
   var hlSecs = (t) => String(t || "").split(":").reduce((a, x) => a * 60 + Number(x), 0) || 0;
   function hlAge(t) {
@@ -1548,8 +1563,7 @@ ${link(e.href)}`.trim() }).toString();
     return out;
   }
   function hlPick(list, race) {
-    const base = hlBase(race.slug);
-    const names = [...HL_ALIAS[race.slug] || [], ...HL_ALIAS[base] || [], hlFlat(race.slug).trim(), hlFlat(base).trim()].map((n) => ` ${n} `);
+    const names = hlNames(race).map((n) => ` ${n} `);
     const since = race.date ? (race.now - race.date) / 864e5 : null;
     const picked = [];
     for (const v of list) {
@@ -1559,7 +1573,7 @@ ${link(e.href)}`.trim() }).toString();
       if (HL_FOREIGN.test(v.channel) || HL_FOREIGN_T.test(raw)) continue;
       if (/ (interview|interviews|preview|predictions?|reaction|route|podcast|press conference|presentation|shorts|live stream|full race|full stage|analysis) /.test(t)) continue;
       const years = (t.match(/ 20\d\d(?= )/g) || []).map(Number);
-      if (years.some((y) => y !== race.year)) continue;
+      if (years.some((y) => y !== race.year && !(race.cx && y === race.year - 1))) continue; // Querfeldein: Saison 2026/27 heißt oft „2026“
       const stages = [...t.matchAll(/ (?:stage|s) ?(\d{1,2})(?= )/g)].map((x) => Number(x[1]));
       const pro = / prologue /.test(t);
       if (race.stage === "prologue" ? !pro || stages.length : race.stage ? pro || !stages.includes(race.stage) || stages.some((x) => x !== race.stage) : pro || stages.length) continue;
@@ -1584,7 +1598,12 @@ ${link(e.href)}`.trim() }).toString();
     return out;
   }
   function hlRace(p, path = location.pathname) {
-    const m = /^\/race\/([^/]+)\/(\d{4})(?:\/([^/?#]+))?/.exec(path);
+    // Straße: /race/tour-de-france/2025/stage-21 · Querfeldein: /race/x2o-badkamers-trofee-gp-sven-nys-2027[-9][/result]
+    let m = /^\/race\/([^/]+)\/(\d{4})(?:\/([^/?#]+))?/.exec(path);
+    if (!m) {
+      const c = /^\/race\/(.+?)-(20\d\d)(?:-[^/]*)?(?:\/([^/?#]+))?\/?$/.exec(path);
+      if (c) m = [c[0], c[1], c[2], c[3] && /^(result|results)$/.test(c[3]) ? "" : c[3]];
+    }
     if (!m || !p.rows.length) return null;
     const part2 = m[3] || "";
     const st = /^stage-(\d{1,2})\b/.exec(part2);
@@ -1592,8 +1611,16 @@ ${link(e.href)}`.trim() }).toString();
     if (!st && part2 !== "prologue" && p.plan.length) return null; // Übersicht einer Rundfahrt
     const slug = m[1].toLowerCase();
     const date = p.date || p.start;
-    return { slug, year: Number(m[2]), stage: st ? Number(st[1]) : part2 === "prologue" ? "prologue" : 0, women: !!p.women || /-we$|femmes|women|femenina/.test(slug), date: date ? date.getTime() : 0, now: Date.now(), key: `${slug}/${m[2]}/${part2}` };
+    const champ = p.rows[0]?.rider;
+    return { winner: champ ? hlFlat(full(champ)).trim() : "", slug, cx: hlCx(slug) || /^(C[12]|CDM|CC|CN)$/i.test(p.cls || ""), year: Number(m[2]), stage: st ? Number(st[1]) : part2 === "prologue" ? "prologue" : 0, women: !!p.women || /-we$|femmes|women|femenina/.test(slug), date: date ? date.getTime() : 0, now: Date.now(), key: path };
   }
+  var hlQueries = (r) => {
+    const who = r.winner ? `${r.winner} ${(HL_ALIAS[r.slug]?.[0] || hlNames(r)[0] || "").trim()} ${r.year}${r.stage === "prologue" ? " prologue" : r.stage ? ` stage ${r.stage}` : ""} highlights` : "";
+    if (!r.cx) return [...new Set([hlQuery(r), who].filter(Boolean))];
+    const n = hlNames(r), place = n.find((x) => Object.values(HL_CX_PLACE).includes(x));
+    const own = n.find((x) => !Object.values(HL_CX_PLACE).includes(x)) || hlBase(r.slug).replace(/-/g, " ");
+    return [...new Set([`${own} ${r.women ? "women " : ""}${r.year} highlights`, who, place ? `${place} cyclocross ${r.women ? "women " : ""}highlights ${r.year}` : "", hlQuery(r)].filter(Boolean))];
+  };
   var hlQuery = (r) => [HL_ALIAS[r.slug]?.[0] || HL_ALIAS[hlBase(r.slug)]?.[0] || hlBase(r.slug).replace(/-/g, " "), r.women && !/femmes|femenina|women/.test(r.slug) ? "women" : "", String(r.year), r.stage === "prologue" ? "prologue" : r.stage ? `stage ${r.stage}` : "", "highlights"].filter(Boolean).join(" ");
   function hlFetch(q, anon) {
     return new Promise((ok, no) => {
@@ -1615,12 +1642,23 @@ ${link(e.href)}`.trim() }).toString();
     const all = load("hl", {});
     const had = all[race.key];
     const fresh = race.now - race.date < 3 * 864e5;
-    if (had && race.now - had.at < (had.list.length ? fresh ? 3 * 36e5 : 14 * 864e5 : 20 * 6e4)) return had.list;
-    const q = hlQuery(race);
+    // frisch gefahren: öfter nachsehen, bis die großen englischen Sender ihre Videos hochgeladen haben
+    if (had && race.now - had.at < (had.list.length && (had.sure || !fresh) ? fresh ? 3 * 36e5 : 14 * 864e5 : fresh ? 20 * 6e4 : 6 * 36e5)) return had.list;
     // ohne eigene Cookies, damit die Suche nicht im eigenen YouTube-Verlauf landet; klappt das nicht, einmal normal
-    const found = await hlFetch(q, true).catch(() => hlFetch(q, false));
-    const list = hlPick(found, race).map(({ id, title, channel, len, age }) => ({ id, title, channel, len, age }));
-    const keep = Object.entries({ ...all, [race.key]: { at: race.now, list } }).sort((a, b) => b[1].at - a[1].at).slice(0, 40);
+    const found = [];
+    let ok = 0;
+    for (const q of hlQueries(race)) {
+      const got = await hlFetch(q, true).catch(() => hlFetch(q, false)).catch(() => null);
+      if (!got) continue;
+      ok++;
+      for (const v of got) if (!found.some((x) => x.id === v.id)) found.push(v);
+      if (hlPick(found, race).filter((v) => v.trust).length >= 2) break;
+    }
+    if (!ok) throw new Error("netz");
+    const picks = hlPick(found, race);
+    const list = picks.map(({ id, title, channel, len, age, trust }) => ({ id, title, channel, len, age, trust }));
+    const sure = picks.some((v) => v.trust);
+    const keep = Object.entries({ ...all, [race.key]: { at: race.now, list, sure } }).sort((a, b) => b[1].at - a[1].at).slice(0, 40);
     save("hl", Object.fromEntries(keep));
     return list;
   }
@@ -1635,7 +1673,7 @@ ${link(e.href)}`.trim() }).toString();
   function highlights(p) {
     const race = hlRace(p);
     if (!race) return null;
-    const search = `https://m.youtube.com/results?search_query=${encodeURIComponent(hlQuery(race))}`;
+    const search = `https://m.youtube.com/results?search_query=${encodeURIComponent(hlQueries(race)[0])}`;
     const list = el("div", { class: "v-hl-list", "aria-live": "polite" }, el("p", { class: "v-hl-note" }, "Ich suche passende Videos …"));
     const box = el("section", { class: "v-sec v-hl" }, el("header", {}, el("h2", { class: "d" }, "Highlights"), el("span", { class: "v-beta" }, "Beta")), list);
     const play = (card, v) => {
@@ -1645,14 +1683,14 @@ ${link(e.href)}`.trim() }).toString();
     const card = (v) => {
       const pic = el("img", { src: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, alt: "", loading: "lazy" });
       pic.addEventListener("error", () => pic.remove());
-      const b = el("button", { type: "button", class: "v-hl-card", "aria-label": `${v.title} abspielen` }, el("span", { class: "v-hl-pic" }, pic, el("span", { class: "v-hl-len num" }, hlClock(v.len)), el("span", { class: "v-hl-go", "aria-hidden": "true" })), el("span", { class: "v-hl-txt" }, el("b", {}, hlTitle(v)), el("small", {}, [v.channel, hlWhen(v.age)].filter(Boolean).join(" · "))));
+      const b = el("button", { type: "button", class: "v-hl-card", "aria-label": `${v.title} abspielen` }, el("span", { class: "v-hl-pic" }, pic, el("span", { class: "v-hl-len num" }, hlClock(v.len)), el("span", { class: "v-hl-go", "aria-hidden": "true" })), el("span", { class: "v-hl-txt" }, el("b", {}, hlTitle(v)), el("small", {}, [v.channel, hlWhen(v.age)].filter(Boolean).join(" · ")), v.trust === 0 && el("small", { class: "v-hl-warn" }, "Kanal unbekannt, Sprache nicht sicher")));
       b.addEventListener("click", () => play(b, v));
       return b;
     };
     const none = (t) => refill(list, el("p", { class: "v-hl-note" }, t), el("a", { class: "v-hl-yt", href: search }, "Selbst auf YouTube suchen ↗"));
     hlGet(race).then((got) => {
       if (got.length) refill(list, ...got.map(card));
-      else none(race.now - race.date < 864e5 ? "Noch keine englischen Highlights. Meist sind sie ein bis zwei Stunden nach dem Ziel da." : "Dazu habe ich keine englischen Highlights gefunden, bei denen ich mir sicher bin.");
+      else none(race.now - race.date < 2 * 864e5 ? race.cx ? "Noch keine englischen Highlights. Bei Querfeldein-Rennen kommen sie meist erst am Abend oder am nächsten Tag, ich schaue dann wieder nach." : "Noch keine englischen Highlights. Meist sind sie ein bis zwei Stunden nach dem Ziel da." : "Dazu habe ich keine englischen Highlights gefunden, bei denen ich mir sicher bin.");
     }).catch(() => none("YouTube ist gerade nicht erreichbar."));
     return box;
   }
