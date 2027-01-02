@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         arXiv ohne Sog
 // @namespace    julian.arxiv.ohne-sog
-// @version      2.6
+// @version      2.7
 // @description  arXiv als Seminar des Tages: wenige gute Paper, klug ausgewählt, kurz erklärt und auf Wunsch vorgelesen.
 // @match        https://arxiv.org/*
 // @match        https://www.arxiv.org/*

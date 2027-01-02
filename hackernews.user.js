@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hacker News ohne Sog
 // @namespace    julian.hackernews.ohne-sog
-// @version      2.7
+// @version      2.8
 // @description  Hacker News als ruhige Auslese im Terminal-Look: zweimal am Tag eine feste Auswahl, Diskussionen ohne Punkte-Sog, Jobs nach Region.
 // @match        https://news.ycombinator.com/*
 // @match        https://raw.githubusercontent.com/Julian1612/lighthouse/*
@@ -136,6 +136,8 @@
   // Safaris untere Leiste in der Hintergrundfarbe, sonst nimmt sie die Farbe des Fertig-Knopfs an
   function paintBar() {
     if (!document.head) return;
+    // manche Seiten kommen ohne Handybreite, dann wäre alles winzig verkleinert
+    if (!document.querySelector('meta[name="viewport"]')) { const v = document.createElement('meta'); v.name = 'viewport'; v.content = 'width=device-width, initial-scale=1'; document.head.append(v); }
     const c = getComputedStyle(document.documentElement).getPropertyValue('--sog-paper').trim();
     if (!c) return;
     for (const o of document.querySelectorAll('meta[name="theme-color"]:not([data-sog-bar])')) o.remove();
@@ -144,6 +146,7 @@
     if (m.content !== c) m.content = c;
   }
   setInterval(paintBar, 1500);
+  paintBar(); document.addEventListener("DOMContentLoaded", paintBar);
   // Safari 26 färbt seine untere Leiste nach dem, was fest am unteren Rand steht (sonst manchmal nach der Pille):
   // ein unsichtbarer Streifen in der Hintergrundfarbe, über die ganze Breite, gibt immer dieselbe Farbe vor
   function edgeStrip() {
@@ -555,7 +558,7 @@
   function closeLayer() { layer?.remove(); layer = null; }
 
   // ───────────── Neue Fassung ─────────────
-  const VERSION = '2.7';
+  const VERSION = '2.8';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/hackernews';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';

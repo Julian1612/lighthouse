@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ProCyclingStats, neu gedacht
 // @namespace    julian.procyclingstats
-// @version      2.8
+// @version      2.9
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -14,6 +14,7 @@
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @connect      raw.githubusercontent.com
+// @connect      www.youtube.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -422,7 +423,8 @@
       years: options.filter((o) => /^\d{4}$/.test(o.t) && o.href.startsWith("/race/")).slice(0, 40),
       start: start2,
       end: iso(/Enddate:?\s*(\d{4})-(\d\d)-(\d\d)/i) || start2,
-      off: /race is cancelled/i.test(info)
+      off: /race is cancelled/i.test(info),
+      date: Number.isNaN(day.getTime()) ? null : day
     };
   }
   function readForm(doc, near) {
@@ -677,6 +679,27 @@ html[data-vl=ready] body>*:not(#vl):not(.vl-sheet):not(.vl-bar){display:none!imp
 .v-sec{padding:0 20px;margin:52px 0 0;scroll-margin-top:22px}
 .v-sec>header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 16px;background:none;height:auto;position:static}
 .v-sec h2{font-size:clamp(28px,7.6vw,38px)}
+.v-hl>header{align-items:center;justify-content:flex-start}
+.v-beta{font:700 12px/1 system-ui,-apple-system,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);border:1.5px solid var(--line);border-radius:99px;padding:6px 9px}
+.v-hl-list{display:grid;gap:12px}
+#vl .v-hl-card{display:grid;grid-template-columns:min(42%,170px) 1fr;gap:14px;align-items:center;width:100%;margin:0;padding:10px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s}
+#vl .v-hl-card:active{transform:scale(.98)}
+.v-hl-pic{position:relative;display:block;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--line)}
+.v-hl-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.v-hl-len{position:absolute;right:6px;bottom:6px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.78);color:#fff;font-size:12px;font-weight:650}
+.v-hl-go{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;background:rgba(0,0,0,.6)}
+.v-hl-go::after{content:"";position:absolute;left:15px;top:11px;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent #fff}
+.v-hl-txt{display:flex;flex-direction:column;gap:6px;min-width:0}
+.v-hl-txt b{font-size:16px;line-height:1.3;font-weight:650;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.v-hl-txt small,.v-hl-open small{font-size:14px;color:var(--mute)}
+.v-hl-open{border:1px solid var(--line);border-radius:20px;background:var(--card);overflow:hidden}
+.v-hl-frame{position:relative;aspect-ratio:16/9;background:#000}
+.v-hl-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#vl .v-hl-open p{margin:0!important;padding:14px 16px 4px!important;display:flex;flex-direction:column;gap:4px}
+.v-hl-open b{font-size:17px;line-height:1.3}
+#vl .v-hl-yt{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin:4px 0 10px;color:var(--ink);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+#vl .v-hl-open .v-hl-yt{margin:0 0 6px}
+.v-hl-note{margin:0!important;color:var(--mute);font-size:17px;line-height:1.45}
 .v-fresh:empty{display:none}.v-fresh{padding:18px 20px 0;max-width:760px;margin:0 auto}.v-fresh button{display:block;width:100%;text-align:left;font:inherit;background:#ffd21f;color:#101418;border:0;border-radius:18px;padding:16px 20px;min-height:64px}.v-fresh b{display:block;font-size:19px}.v-fresh span{display:block;font-size:16px}
 .v-say{color:var(--mute);margin:-6px 0 18px!important;max-width:34em;text-wrap:pretty}
 /* Sieger des Tages */
@@ -1312,7 +1335,7 @@ ${link(e.href)}`.trim() }).toString();
       return null;
     }
   }
-  var VERSION = "2.8";
+  var VERSION = "2.9";
   var SOURCE = "https://raw.githubusercontent.com/Julian1612/lighthouse/main/pcs";
   var newer = (a, b) => {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -1481,6 +1504,158 @@ ${link(e.href)}`.trim() }).toString();
       return el("li", {}, el("a", { href: x.href }, el("span", { class: "pos num" }, m?.[1] || "P"), el("b", {}, way, el("small", {}, [x.date.replace(/\.?$/, "."), x.km && `${x.km.replace(".", ",")} km`, m?.[2] ? /TTT/.test(m[2]) ? "Teamzeitfahren" : "Zeitfahren" : TYPES[x.type]?.[0] || ""].filter(Boolean).join(", "))), glyph(x.type)));
     })));
   }
+  // ───────────── Highlights (Beta): englische Zusammenfassungen von YouTube direkt unter dem Rennen ─────────────
+  // Sucht auf YouTube nach Rennen, Jahr und Etappe und lässt nur durch, was wirklich passt: richtiges Jahr, richtige Etappe,
+  // Englisch (keine deutschen, niederländischen, französischen … Sender), passende Länge, nach dem Rennen hochgeladen.
+  var HL_ALIAS = {
+    "ronde-van-vlaanderen": ["tour of flanders", "ronde van vlaanderen"], "milano-sanremo": ["milan san remo", "milano sanremo", "milan sanremo"],
+    "liege-bastogne-liege": ["liege bastogne liege"], "il-lombardia": ["il lombardia", "lombardia", "tour of lombardy"], "giro-d-italia": ["giro d italia", "giro"],
+    "vuelta-a-espana": ["vuelta a espana", "vuelta"], "la-fleche-wallone": ["fleche wallonne"], "criterium-du-dauphine": ["criterium du dauphine", "dauphine"],
+    "tour-auvergne-rhone-alpes": ["dauphine", "auvergne rhone alpes"], "itzulia-basque-country": ["itzulia", "basque country"], "volta-a-catalunya": ["volta a catalunya", "catalunya"],
+    "e3-harelbeke": ["e3 saxo classic", "e3"], "omloop-het-nieuwsblad": ["omloop het nieuwsblad", "omloop"], "tour-de-france-femmes": ["tour de france femmes"],
+    "world-championship": ["world championships", "world championship", "worlds"], "world-championship-itt": ["world championships", "worlds"], "tirreno-adriatico": ["tirreno adriatico", "tirreno"],
+    "paris-nice": ["paris nice"], "strade-bianche": ["strade bianche"], "amstel-gold-race": ["amstel gold race", "amstel"], "gent-wevelgem": ["gent wevelgem", "ghent wevelgem"],
+    "tour-de-suisse": ["tour de suisse", "tour of switzerland"], "giro-d-italia-women": ["giro d italia women", "giro women"], "la-vuelta-femenina": ["vuelta femenina"]
+  };
+  var HL_GOOD = [[/^tnt sports cycling$/i, 6], [/^(tour de france|giro d.?italia|la vuelta|paris-?roubaix|flanders classics|uae tour)$/i, 5], [/^flobikes$/i, 4], [/^eurosport$/i, 5], [/^gcn racing$/i, 4], [/^(velon|uci|sbs sport|nbc sports|peacock)$/i, 3], [/^lanterne rouge$/i, 1]];
+  var HL_FOREIGN = /eurosport\s+\S|sportschau|sporza|\bnos\b|\brai\b|rtve|france ?tv|rtbf|\btv ?2\b|\bdr ?sport|sport1|\bzdf|\bard\b|teledeporte|l.?[eé]quipe|gazzetta|marca|servus|\borf\b|\bsrf\b|\brts\b|\bvtm\b|\bgol\b|\bdazn (es|it|de)|cyclism.?actu|corriere/i;
+  var HL_FOREIGN_T = /zusammenfassung|h[öo]e?hepunkte|\betappe\b|\bdeutsch\b|samenvatting|\brit\b|sintesi|\btappa\b|resumen|\betapa\b|r[ée]sum[ée]|[ée]tape|finale der|skr[óo]t|sammendrag|sammanfattning|\bclassement\b|\bvainqueur\b|\bganador\b|\bvincitore\b|\bsieg\b|\bgara\b|\buomini\b|ciclismo|\bconquista\b|\bvittoria\b|\bla sua\b|\bcarrera\b|\bcourse\b|\bhommes\b|\bvictoire\b|\bmagnifique\b|\bherren\b|\bradsport\b|\brennen\b|\bund\b|\bwint\b|\bwinnaar\b|\bkoers\b|\bgerman\b|\bitaliano\b|\bfran[cç]ais\b|\bespa[nñ]ol\b|\bultimi\b|\bmaschile\b|\bfemminile\b|prestazione|sensazional|\btrionf|\bvince\b|\bimpresa\b|\bcorsa\b|spettacol|incredibil|\bdella\b|\bnel\b|\bultimos\b|últimos|incre[íi]ble|\bgana\b|\btriunfo\b|incroyable|\bderniers?\b|arriv[ée]e|\bletzten?\b|\blaatste\b/i;
+  var hlFlat = (s) => ` ${String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  var hlBase = (slug) => slug.replace(/-(we|me|donne|women|femmes|feminas?|femenina)$/, "");
+  var hlSecs = (t) => String(t || "").split(":").reduce((a, x) => a * 60 + Number(x), 0) || 0;
+  function hlAge(t) {
+    const m = /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m(?!o)|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mo|years?|yrs?|y)\b/i.exec(String(t || ""));
+    if (!m) return null;
+    const u = m[2].toLowerCase(), n = Number(m[1]);
+    const unit = /^mo/.test(u) ? 30 : /^y/.test(u) ? 365 : /^w/.test(u) ? 7 : /^d/.test(u) ? 1 : /^h/.test(u) ? 1 / 24 : 0;
+    return { min: n * unit, max: (n + 1) * Math.max(unit, 1 / 24) };
+  }
+  function hlParse(html) {
+    const m = /ytInitialData"?\]?\s*=\s*(\{.+?\});\s*(?:var |window|<\/script>)/s.exec(html);
+    if (!m) throw new Error("keine Liste");
+    const out = [];
+    const walk = (o) => {
+      if (!o || typeof o !== "object" || out.length > 40) return;
+      if (o.videoRenderer) {
+        const v = o.videoRenderer;
+        const title = (v.title?.runs || []).map((r) => r.text).join("") || v.title?.simpleText || "";
+        if (v.videoId && title && v.lengthText) out.push({ id: v.videoId, title, channel: v.ownerText?.runs?.[0]?.text || "", len: hlSecs(v.lengthText.simpleText), age: hlAge(v.publishedTimeText?.simpleText), views: Number(String(v.viewCountText?.simpleText || "").replace(/\D/g, "")) || 0 });
+        return;
+      }
+      for (const k in o) walk(o[k]);
+    };
+    walk(JSON.parse(m[1]));
+    return out;
+  }
+  function hlPick(list, race) {
+    const base = hlBase(race.slug);
+    const names = [...HL_ALIAS[race.slug] || [], ...HL_ALIAS[base] || [], hlFlat(race.slug).trim(), hlFlat(base).trim()].map((n) => ` ${n} `);
+    const since = race.date ? (race.now - race.date) / 864e5 : null;
+    const picked = [];
+    for (const v of list) {
+      const t = hlFlat(v.title), raw = v.title.toLowerCase();
+      if (!names.some((n) => t.includes(n))) continue;
+      if (v.len < 90 || v.len > 45 * 60) continue;
+      if (HL_FOREIGN.test(v.channel) || HL_FOREIGN_T.test(raw)) continue;
+      if (/ (interview|interviews|preview|predictions?|reaction|route|podcast|press conference|presentation|shorts|live stream|full race|full stage|analysis) /.test(t)) continue;
+      const years = (t.match(/ 20\d\d(?= )/g) || []).map(Number);
+      if (years.some((y) => y !== race.year)) continue;
+      const stages = [...t.matchAll(/ (?:stage|s) ?(\d{1,2})(?= )/g)].map((x) => Number(x[1]));
+      const pro = / prologue /.test(t);
+      if (race.stage === "prologue" ? !pro || stages.length : race.stage ? pro || !stages.includes(race.stage) || stages.some((x) => x !== race.stage) : pro || stages.length) continue;
+      const her = / (women|womens|woman|femmes|femenina|donne|ladies|we) /.test(t);
+      if (her !== !!race.women) continue;
+      if (since !== null && v.age) {
+        if (v.age.min > since + 1.5) continue; // älter als das Rennen
+        if (!years.length && v.age.max < since - 21) continue; // viel später hochgeladen, ohne Jahr im Titel: eher etwas anderes
+      }
+      const trust = HL_GOOD.find(([re]) => re.test(v.channel.trim()))?.[1] || 0;
+      const hl = /highlight|recap|final km|final kms|last km|final kilomet|last kilomet|summary|best moments|race in \d+ minutes/.test(raw);
+      if (!hl && trust < 5) continue;
+      if (!trust && (!years.length || v.len > 20 * 60)) continue; // unbekannter Kanal ohne Jahr im Titel: zu unsicher
+      picked.push({ ...v, trust, score: trust * 2 + (hl ? 2 : 0) + (/extended/.test(raw) ? 1 : 0) + (years.length ? 1 : 0) + Math.log10(v.views + 10) * 0.4 });
+    }
+    picked.sort((a, b) => b.score - a.score);
+    // erst bekannte englische Sender, jeder einmal; unbekannte Kanäle nur, wenn sonst zu wenig da ist
+    const known = picked.filter((v) => v.trust), out = [];
+    for (const v of known) if (out.length < 3 && !out.some((x) => x.channel === v.channel)) out.push(v);
+    for (const v of known) if (out.length < 3 && !out.includes(v)) out.push(v);
+    for (const v of picked) if (out.length < 2 && !out.includes(v)) out.push(v);
+    return out;
+  }
+  function hlRace(p, path = location.pathname) {
+    const m = /^\/race\/([^/]+)\/(\d{4})(?:\/([^/?#]+))?/.exec(path);
+    if (!m || !p.rows.length) return null;
+    const part2 = m[3] || "";
+    const st = /^stage-(\d{1,2})\b/.exec(part2);
+    if (!st && part2 && !/^(prologue|result)$/.test(part2)) return null; // Gesamtwertung, Startliste …
+    if (!st && part2 !== "prologue" && p.plan.length) return null; // Übersicht einer Rundfahrt
+    const slug = m[1].toLowerCase();
+    const date = p.date || p.start;
+    return { slug, year: Number(m[2]), stage: st ? Number(st[1]) : part2 === "prologue" ? "prologue" : 0, women: !!p.women || /-we$|femmes|women|femenina/.test(slug), date: date ? date.getTime() : 0, now: Date.now(), key: `${slug}/${m[2]}/${part2}` };
+  }
+  var hlQuery = (r) => [HL_ALIAS[r.slug]?.[0] || HL_ALIAS[hlBase(r.slug)]?.[0] || hlBase(r.slug).replace(/-/g, " "), r.women && !/femmes|femenina|women/.test(r.slug) ? "women" : "", String(r.year), r.stage === "prologue" ? "prologue" : r.stage ? `stage ${r.stage}` : "", "highlights"].filter(Boolean).join(" ");
+  function hlFetch(q, anon) {
+    return new Promise((ok, no) => {
+      if (typeof GM_xmlhttpRequest !== "function") {
+        no(new Error("ohne"));
+        return;
+      }
+      const bad = () => no(new Error("netz"));
+      GM_xmlhttpRequest({ method: "GET", url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=en&gl=GB&persist_hl=1&persist_gl=1`, anonymous: anon, cookie: "SOCS=CAI; PREF=hl=en&gl=GB", headers: { "Accept-Language": "en-GB,en;q=0.9" }, timeout: 15e3, onerror: bad, ontimeout: bad, onload: (r) => {
+        try {
+          ok(hlParse(r.responseText || ""));
+        } catch (e) {
+          no(e);
+        }
+      } });
+    });
+  }
+  async function hlGet(race) {
+    const all = load("hl", {});
+    const had = all[race.key];
+    const fresh = race.now - race.date < 3 * 864e5;
+    if (had && race.now - had.at < (had.list.length ? fresh ? 3 * 36e5 : 14 * 864e5 : 20 * 6e4)) return had.list;
+    const q = hlQuery(race);
+    // ohne eigene Cookies, damit die Suche nicht im eigenen YouTube-Verlauf landet; klappt das nicht, einmal normal
+    const found = await hlFetch(q, true).catch(() => hlFetch(q, false));
+    const list = hlPick(found, race).map(({ id, title, channel, len, age }) => ({ id, title, channel, len, age }));
+    const keep = Object.entries({ ...all, [race.key]: { at: race.now, list } }).sort((a, b) => b[1].at - a[1].at).slice(0, 40);
+    save("hl", Object.fromEntries(keep));
+    return list;
+  }
+  var hlClock = (s) => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  var hlWhen = (a) => {
+    if (!a) return "";
+    const n = (d, one, many) => `vor ${Math.max(1, Math.round(a.min / d))} ${Math.round(a.min / d) > 1 ? many : one}`;
+    return a.max <= 1 ? "heute" : a.min < 2 ? "gestern" : a.min < 7 ? n(1, "Tag", "Tagen") : a.min < 30 ? n(7, "Woche", "Wochen") : a.min < 365 ? n(30, "Monat", "Monaten") : n(365, "Jahr", "Jahren");
+  };
+  // Der Sendername steht schon darunter: im Titel nicht noch einmal
+  var hlTitle = (v) => v.title.split(/\s+\|\s+/).filter((x, i, all) => all.length < 2 || x.trim().toLowerCase() !== v.channel.trim().toLowerCase()).join(" | ");
+  function highlights(p) {
+    const race = hlRace(p);
+    if (!race) return null;
+    const search = `https://m.youtube.com/results?search_query=${encodeURIComponent(hlQuery(race))}`;
+    const list = el("div", { class: "v-hl-list", "aria-live": "polite" }, el("p", { class: "v-hl-note" }, "Ich suche passende Videos …"));
+    const box = el("section", { class: "v-sec v-hl" }, el("header", {}, el("h2", { class: "d" }, "Highlights"), el("span", { class: "v-beta" }, "Beta")), list);
+    const play = (card, v) => {
+      const frame = el("iframe", { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0&hl=en&cc_lang_pref=en&persist_hl=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" });
+      swap(card, el("div", { class: "v-hl-open" }, el("div", { class: "v-hl-frame" }, frame), el("p", {}, el("b", {}, hlTitle(v)), el("small", {}, `${v.channel}, ${hlClock(v.len)}`)), el("a", { class: "v-hl-yt", href: `https://m.youtube.com/watch?v=${v.id}` }, "Auf YouTube öffnen ↗")));
+    };
+    const card = (v) => {
+      const pic = el("img", { src: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, alt: "", loading: "lazy" });
+      pic.addEventListener("error", () => pic.remove());
+      const b = el("button", { type: "button", class: "v-hl-card", "aria-label": `${v.title} abspielen` }, el("span", { class: "v-hl-pic" }, pic, el("span", { class: "v-hl-len num" }, hlClock(v.len)), el("span", { class: "v-hl-go", "aria-hidden": "true" })), el("span", { class: "v-hl-txt" }, el("b", {}, hlTitle(v)), el("small", {}, [v.channel, hlWhen(v.age)].filter(Boolean).join(" · "))));
+      b.addEventListener("click", () => play(b, v));
+      return b;
+    };
+    const none = (t) => refill(list, el("p", { class: "v-hl-note" }, t), el("a", { class: "v-hl-yt", href: search }, "Selbst auf YouTube suchen ↗"));
+    hlGet(race).then((got) => {
+      if (got.length) refill(list, ...got.map(card));
+      else none(race.now - race.date < 864e5 ? "Noch keine englischen Highlights. Meist sind sie ein bis zwei Stunden nach dem Ziel da." : "Dazu habe ich keine englischen Highlights gefunden, bei denen ich mir sicher bin.");
+    }).catch(() => none("YouTube ist gerade nicht erreichbar."));
+    return box;
+  }
   function racePage(p) {
     const story = RACES.find((r) => r[0].test(p.name))?.[1] || "";
     const later1 = p.start && p.end && daysTo(p.end) >= 0;
@@ -1519,6 +1694,7 @@ ${link(e.href)}`.trim() }).toString();
     const timed = !!p.rows[0]?.rider.time;
     return [
       el("div", { style: "padding:0 12px" }, hero),
+      p.rows.length ? part("Highlights", () => highlights(p)) : null,
       chips("Mehr zum Rennen", readNav(document)),
       story && el("p", { class: "v-story" }, story),
       p.facts.length ? el("div", { class: "v-facts" }, ...p.facts.map(([l, v]) => el("div", {}, el("b", { class: "num" }, v), el("span", {}, l)))) : null,
