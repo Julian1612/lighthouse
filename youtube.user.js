@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube ohne Sog
 // @namespace    julian.youtube.ohne-sog
-// @version      6.9
+// @version      6.10
 // @updateURL    https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube.user.js
 // @homepageURL  https://github.com/Julian1612/lighthouse
@@ -2667,7 +2667,7 @@
 
   // ───────────── Neue Fassungen ─────────────
   // Tampermonkey sieht selbst regelmäßig nach. Hier steht es früher, und ein Tipp öffnet die Installation.
-  const VERSION = '6.9';
+  const VERSION = '6.10';
   const SOURCE = 'https://raw.githubusercontent.com/Julian1612/lighthouse/main/youtube';
   const newer = (a, b) => { const x = a.split('.').map(Number); const y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   const readVersion = (t) => /@version\s+([\d.]+)/.exec(t)?.[1] || '';
@@ -2820,6 +2820,33 @@
       el('p', {}, `Du hast heute ${mins(stamm().limit * 60)} geschaut. Morgen gibt es wieder Neues${name ? ` von ${name}` : ''}.`),
       btn('Einstellungen', settings));
   }
+  // Im Stammsender soll das Video gleich groß sein (vor allem auf dem iPad): ein Tipp, und es füllt den ganzen Bildschirm
+  function fullIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    for (const d of ['M4 9V4h5', 'M15 4h5v5', 'M20 15v5h-5', 'M9 20H4v-5']) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
+    return s;
+  }
+  function bigScreen() {
+    const v = mainVideo();
+    if (!v) return;
+    const box = document.getElementById('movie_player');
+    const native = () => { try { v.webkitEnterFullscreen?.(); } catch { /* egal */ } };
+    try {
+      // iPad: der ganze Player mit YouTubes Knöpfen; iPhone kann das nur mit dem Video selbst
+      if (box?.requestFullscreen) box.requestFullscreen().catch(native);
+      else if (box?.webkitRequestFullscreen) box.webkitRequestFullscreen();
+      else native();
+    } catch { native(); }
+    if (v.paused) v.play().catch(() => { /* Safari will manchmal einen zweiten Tipp */ });
+  }
+  let fullBtn = null;
+  function mountFull() {
+    if (!fullBtn) fullBtn = el('button', { type: 'button', className: 'sog-ui sog-full', 'aria-label': 'Vollbild', onclick: bigScreen }, fullIcon(), el('span', {}, 'Vollbild'));
+    if (!fullBtn.isConnected) document.documentElement.append(fullBtn);
+  }
   const STAMM_CSS = `
   .sog-stamm-date{margin:0 0 2px!important;font-size:18px!important;color:var(--sog-soft)!important}
   .sog-stamm-left{font-size:19px!important;font-weight:600}
@@ -2847,6 +2874,16 @@
   html[data-sog-stamm] .sog-stamm-text small{font-size:17px}
   html[data-sog-stamm] .sog-ui :is(button,a):focus-visible{outline-width:3px}
   html[data-sog-stamm] .sog-bar .sog-clock{font-size:18px!important;font-weight:600}
+  /* Stammsender: das Video so groß, wie der Bildschirm es hergibt, ohne Zoomen (iPad hoch und quer, auch iPhone) */
+  .sog-ui.sog-full{display:none}
+  html[data-sog-stamm][data-sog-page="watch"] .sog-ui.sog-full{display:flex;align-items:center;gap:10px;position:fixed;z-index:2147483000;right:max(16px,env(safe-area-inset-right));bottom:calc(86px + env(safe-area-inset-bottom));
+    min-height:60px;padding:0 22px;border:0;border-radius:30px;background:var(--sog-ink);color:var(--sog-paper);font:600 18px system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+  .sog-full svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  html[data-sog-stamm][data-sog-page="watch"] ytm-app :is(#player-container-id,.player-container,ytm-player,#player){
+    width:100%!important;max-width:none!important;height:min(calc(100dvh - 190px),56.25vw)!important;max-height:none!important;min-height:0!important;padding:0!important;margin:0 auto!important;background:#000!important}
+  html[data-sog-stamm][data-sog-page="watch"] ytm-app :is(#movie_player,.html5-video-player,.html5-video-container){width:100%!important;height:100%!important}
+  html[data-sog-stamm][data-sog-page="watch"] ytm-app video.html5-main-video{width:100%!important;height:100%!important;left:0!important;top:0!important;object-fit:contain!important}
+  html[data-sog-stamm] :is(#movie_player,.html5-video-player):fullscreen{width:100vw!important;height:100vh!important}
   .sog-layer .sog-main small{color:inherit!important;opacity:.85}
   .sog-layer select{width:100%;min-height:48px;margin:6px 0;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
   .sog-layer form.sog-row input{flex:1;min-width:0;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--sog-line);background:var(--sog-card);color:var(--sog-ink);font-size:17px}
@@ -3174,6 +3211,7 @@
           el('button', { type: 'button', 'aria-label': 'Einstellungen', onclick: settings }, gear())));
     }
     if (!bar.isConnected) document.documentElement.append(bar);
+    mountFull();
     updateBar();
   }
   function updateBar() {
